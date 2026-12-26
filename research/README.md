@@ -2,6 +2,8 @@
 
 Why PRISM works the way it does: what we tested, what we measured and what we decided.
 
+**Start here:** [Why PRISM should use Gemma search](why-gemma-search.md), a summary of experiments 01 and 02.
+
 ## Experiments
 
 | # | What it justifies | Question | Status |
