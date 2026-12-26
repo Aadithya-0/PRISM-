@@ -4,6 +4,13 @@ Can be run as:
     python demo.py
     python -m prism.demo
     python prism/demo.py
+
+Options:
+    --laya          use the Laya deciders
+    --l3            search old pages with L3
+    --save ID       save the conversation and continue it next time
+    --reset ID      start that conversation fresh (asks first, keeps a backup)
+    --reset-all     clear every saved conversation (asks first, keeps backups)
 """
 import sys
 import argparse
@@ -24,10 +31,14 @@ from prism import (
     KeywordSegmenter,
     L1,
     L2,
+    L3,
     LayaRouter,
     LayaSegmenter,
     PageTable,
+    Store,
     TopicTable,
+    conversations,
+    reset_all,
 )
 
 SCRIPT = [
@@ -46,10 +57,42 @@ SCRIPT = [
 ]
 
 
+def confirm(question: str) -> bool:
+    try:
+        return input(f"{question} Type yes to continue: ").strip().lower() == "yes"
+    except EOFError:
+        return False
+
+
+def reset(ids: list[str]) -> None:
+    """Clear the given saved conversations after asking."""
+    if not ids:
+        print("No saved conversation to clear.")
+    elif confirm(f"This clears {', '.join(ids)}. A backup is kept."):
+        for path in reset_all(skip=set(conversations()) - set(ids)):
+            print(f"Backup: {path}")
+        print("Cleared.")
+    else:
+        print("Nothing was cleared.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="PRISM demo conversation")
     parser.add_argument("--laya", action="store_true", help="Use Laya deciders (LayaSegmenter + LayaRouter)")
+    parser.add_argument("--l3", action="store_true", help="Search old pages with L3")
+    parser.add_argument("--save", metavar="ID", help="Save the conversation and continue it next time")
+    parser.add_argument("--reset", metavar="ID", help="Start a saved conversation fresh")
+    parser.add_argument("--reset-all", action="store_true", help="Clear every saved conversation")
     args = parser.parse_args()
+
+    if args.reset or args.reset_all:
+        reset(conversations() if args.reset_all else [c for c in conversations() if c == args.reset])
+        return
+
+    store = Store(args.save) if args.save else None
+    l3 = None
+    if args.l3:
+        l3 = L3(path=store.l3_path, collection=store.l3_collection) if store else L3()
 
     if args.laya:
         print("[PRISM demo] Using Laya deciders (LayaSegmenter + LayaRouter)...")
@@ -70,7 +113,11 @@ def main() -> None:
         card_writer=FakeCardWriter(),
         needed_threshold=0.4,
         protect_recent_pages=1,
+        l3=l3,
+        store=store,
     )
+    for event in manager.drain_events():
+        print(f"  - {event}")
 
     for turn, (user, reply) in enumerate(SCRIPT, 1):
         messages = manager.prepare_context(user)

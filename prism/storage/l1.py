@@ -39,6 +39,9 @@ class L1:
             raise L1FullError(f"message needs {message.tokens} tokens, {self.free_tokens} free")
         self._pages[seq].data.append(message)
 
+    def clear(self) -> None:
+        self._pages.clear()
+
     # ---- read ----
     def get(self, seq: int) -> PageBlock:
         return self._pages[seq]

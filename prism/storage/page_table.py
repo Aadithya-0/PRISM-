@@ -22,6 +22,9 @@ class PageTable:
         """Return a sorted list of all page sequence numbers in a given layer."""
         return sorted(s for s, l in self._where.items() if l == layer)
 
+    def clear(self) -> None:
+        self._where.clear()
+
 
 # Backward-compatibility alias
 LocationBook = PageTable

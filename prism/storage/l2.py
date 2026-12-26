@@ -28,3 +28,6 @@ class L2:
 
     def __len__(self) -> int:
         return len(self._pages)
+
+    def clear(self) -> None:
+        self._pages.clear()

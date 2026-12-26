@@ -19,6 +19,11 @@ class TopicTable:
         """ID of the current open topic, or None."""
         return self._open_id
 
+    @property
+    def next_id(self) -> int:
+        """ID the next new topic will get."""
+        return self._next_id
+
     def new_topic(self, placeholder: str) -> Topic:
         if self._open_id is not None:
             raise RuntimeError("close the open topic before starting a new one")
@@ -52,3 +57,18 @@ class TopicTable:
 
     def closed_topics(self) -> list[Topic]:
         return [t for t in self._topics.values() if not t.is_open]
+
+    def restore(self, topics: list[Topic], next_id: int) -> None:
+        """Load saved topics into an empty table."""
+        open_ids = [t.id for t in topics if t.is_open]
+        if self._topics:
+            raise RuntimeError("topics can only be restored into an empty table")
+        if len(open_ids) > 1 or any(t.id >= next_id for t in topics):
+            raise ValueError("the saved topics are inconsistent")
+        self._topics = {t.id: t for t in topics}
+        self._open_id = open_ids[0] if open_ids else None
+        self._next_id = next_id
+
+    def clear(self) -> None:
+        self._topics.clear()
+        self._next_id, self._open_id = 1, None

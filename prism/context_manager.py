@@ -7,13 +7,17 @@ Your app calls exactly two methods on the hot path:
 from __future__ import annotations
 
 from collections import deque
+from pathlib import Path
 
 from .deciders import CardWriter, Router, Segmenter
+import logging
 import re
 
-from .models import Message, PageBlock
+from .models import Message, PageBlock, Topic
 from .deciders.interfaces import SegmentDecision
-from .storage import L1, L1FullError, L2, L3, PageTable, StorageProtocol, TopicTable
+from .storage import L1, L1FullError, L2, L3, PageTable, StorageProtocol, Store, TopicTable, reset_all
+
+logger = logging.getLogger(__name__)
 
 # temporary topic label = first 60 characters of first message
 PLACEHOLDER_CHARS = 60
@@ -49,6 +53,7 @@ class ContextManager:
         max_hits: int = 3,                 # with L3: most pages a search may select
         min_score: float = 0.3,            # with L3: lowest similarity that counts as a match
         retrieval_budget: float = 0.35,    # with L3: share of L1 that selected pages may use
+        store: Store | None = None,        # saves the conversation; an existing one is restored
     ):
         self.l1, self.l2, self.l3 = l1, l2, l3
         self.topics = topics
@@ -72,6 +77,11 @@ class ContextManager:
         self._last_real_message: str | None = None  # last user message that was not a bare follow-up
         self._moved_this_turn: set[int] = set()
         self.events: list[str] = []
+        self.store = store
+        self.save_error: str | None = None     # why the last save failed, or None
+        self._closed = False
+        if store is not None:
+            self._restore()
 
     @property
     def open_seq(self) -> int | None:
@@ -93,6 +103,7 @@ class ContextManager:
 
     def prepare_context(self, user_text: str) -> list[Message]:
         """Prepare context for the LLM call. Runs segmentation, routing, and layer transfers."""
+        self._check_open()
         self._moved_this_turn = set()
         msg = Message("user", user_text)
         if msg.tokens > self.l1.max_tokens:
@@ -162,14 +173,62 @@ class ContextManager:
         self._tail.append(msg)
         if not is_bare_followup(user_text):
             self._last_real_message = user_text
+        self._save()
         # 6. pages sorted by number with gap markers
         return self.l1.render()
 
     def record_reply(self, content: str, role: str = "assistant") -> None:
         """Save the model's reply (or a tool result) into the open page."""
+        self._check_open()
         msg = Message(role, content)
         self._add_to_open_page(msg, is_reply=True)
         self._tail.append(msg)
+        self._save()
+
+    def close(self) -> None:
+        """Let go of the saved conversation, so that it can be opened again elsewhere."""
+        self._closed = True
+        if self.store is not None:
+            self.store.close()
+
+    def _check_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("this conversation is closed; open it again to continue")
+
+    def reset(self, backup: bool = True) -> Path | None:
+        """Start fresh: forget every page, topic and card of this conversation.
+
+        A saved conversation is copied to a backup file first, and its path is returned.
+        If that copy fails, nothing is cleared. L4 documents are never touched.
+        """
+        saved = None
+        if self.store is not None:
+            if backup and not self.store.is_empty():
+                saved = self.store.backup()
+            self.store.clear()
+        if self.l3 is not None:
+            try:
+                self.l3.clear()
+            except Exception as exc:
+                # The next start notices the old entries and rebuilds the index.
+                self.l3 = None
+                self._log(f"L3 could not be cleared, so search is off until a restart: {exc}")
+        for part in (self.l1, self.l2, self.topics, self.page_table, self._tail, self._moved_this_turn):
+            part.clear()
+        self._next_seq, self._open_seq = 0, None
+        self._last_scores, self._last_needed = {}, []
+        self._last_hits, self._top_pages = set(), set()
+        self._last_real_message = self.save_error = None
+        self._log("conversation reset")
+        return saved
+
+    def reset_all(self, backup: bool = True) -> list[Path]:
+        """Clear every saved conversation, this one included. Returns the backup files."""
+        if self.store is None:
+            raise RuntimeError("reset_all needs a store; use reset for a conversation that is not saved")
+        others = reset_all(self.store.data_dir, backup, skip=[self.store.conversation_id])
+        own = self.reset(backup)
+        return others + ([own] if own else [])
 
     def move(self, seq: int, src: StorageProtocol, dst: StorageProtocol) -> None:
         """The ONLY way a page changes layer. Keeps the page table correct."""
@@ -203,8 +262,7 @@ class ContextManager:
         open_topic = self.topics.open_topic
         if open_topic is not None and decision.action == "continue":
             if is_split:
-                self._seal_open_page()
-                self._open_page(open_topic.id)
+                self._split_open_page()
             return
 
         self._close_current_topic()
@@ -239,31 +297,113 @@ class ContextManager:
         self._open_seq = page.seq
 
     def _seal_open_page(self) -> PageBlock:
-        """Close the open page and copy it into L3. A search problem never fails the turn."""
         page = self.l1.get(self._open_seq)
         page.is_open = False
+        self._open_seq = None
+        return page
+
+    def _split_open_page(self) -> None:
+        """Close the open page and start a new one in the same topic."""
+        page = self._seal_open_page()
+        self._open_page(page.topic_id)
+        self._save()                               # SQLite first: L3 can be rebuilt from it
+        self._index(page)
+
+    def _index(self, page: PageBlock) -> None:
+        """Copy a closed page into L3. A search problem never fails the turn."""
         if self.l3 is not None:
             try:
                 self.l3.add(page)
             except Exception as exc:
                 self._log(f"L3 could not index page {page.seq}: {exc}")
-        return page
 
     def _close_current_topic(self) -> None:
         topic = self.topics.open_topic
         if topic is None:
             return
-        if self._open_seq is not None:
-            self._seal_open_page()
-            self._open_seq = None
+        page = self._seal_open_page() if self._open_seq is not None else None
         self.topics.close(topic.id)
+        self._save()                               # before the card: writing it can be slow or fail
+        if page is not None:
+            self._index(page)
+        self._write_card(topic)
+        self._log(f"closed topic {topic.id}, card: {topic.card.label}")
+
+    def _write_card(self, topic: Topic) -> None:
         new_pages = [self._page(
             s) for s in topic.page_seqs if s > topic.card.covered_through]
         # Synchronous card write in v1
         topic.card = self.card_writer.write(topic.card, new_pages)
         if topic.page_seqs:
             topic.card.covered_through = max(topic.page_seqs)
-        self._log(f"closed topic {topic.id}, card: {topic.card.label}")
+
+    # ================================================================ saving
+
+    def _all_pages(self) -> list[PageBlock]:
+        return self.l1.pages() + self.l2.pages()
+
+    def _save(self) -> None:
+        """Save what changed. If saving fails the chat goes on, and the next save tries again."""
+        if self.store is None:
+            return
+        try:
+            self.store.save(self._all_pages(), self.topics.all(), {
+                "next_seq": self._next_seq, "next_topic_id": self.topics.next_id, "open_seq": self._open_seq})
+            self.save_error = None
+        except Exception as exc:
+            self.save_error = str(exc)
+            self._log(f"NOT SAVED: {exc}")
+            logger.warning("PRISM could not save the conversation: %s", exc)
+
+    def _restore(self) -> None:
+        """Rebuild everything from the store. Does nothing for a new conversation."""
+        if self._all_pages() or self.topics.all():
+            raise ValueError("a saved conversation needs empty L1, L2 and topics to load into")
+        pages, topics, meta = self.store.load()
+        if meta:
+            self.topics.restore(topics, meta["next_topic_id"])
+            self._next_seq = meta["next_seq"]
+            messages = [m for p in pages for m in p.data]
+            self._tail.extend(messages)
+            self._last_real_message = next((m.content for m in reversed(messages)
+                                            if m.role == "user" and not is_bare_followup(m.content)), None)
+            self._place(pages, meta["open_seq"])
+            self._log(f"restored {len(pages)} pages and {len(topics)} topics")
+        if self.l3 is not None:
+            try:
+                self.l3.sync(self._all_pages())    # also drops entries left by an unfinished reset
+            except Exception as exc:
+                self._log(f"L3 could not be updated: {exc}")
+        for topic in self.topics.closed_topics():
+            if topic.page_seqs and topic.card.covered_through < max(topic.page_seqs):
+                try:
+                    self._write_card(topic)        # the program stopped before this card was written
+                except Exception as exc:
+                    self._log(f"card of topic {topic.id} is still outdated: {exc}")
+        if meta:
+            self._save()
+
+    def _place(self, pages: list[PageBlock], open_seq: int | None) -> None:
+        """Put the open page and the newest pages that fit into L1, and the rest into L2."""
+        by_seq = {p.seq: p for p in pages}
+        current = by_seq.pop(open_seq, None)
+        if current is not None and current.tokens > self.l1.max_tokens:
+            current.is_open = False                # L1 is smaller than last time
+            by_seq[current.seq] = current
+            current = None
+        if current is not None:
+            self.l1.put(current)
+            self.page_table.set(current.seq, "L1")
+            self._open_seq = current.seq
+        full = False
+        for seq in sorted(by_seq, reverse=True):
+            page = by_seq[seq]
+            full = full or self.l1.used_tokens + page.tokens > self.l1.high_water * self.l1.max_tokens
+            layer = self.l2 if full else self.l1
+            layer.put(page)
+            self.page_table.set(seq, layer.name)
+        if self._open_seq is None and self.topics.open_topic_id is not None:
+            self._open_page(self.topics.open_topic_id)
 
     # ================================================================ step 2: add
 
@@ -283,9 +423,9 @@ class ContextManager:
                         if not candidates:
                             # The open page itself is in the way: seal it and carry on
                             # with the same topic on a new page, so the reply is kept.
-                            page = self._seal_open_page()
-                            self._open_page(page.topic_id)
-                            self._log(f"split page {page.seq}: no room for reply")
+                            seq = self._open_seq
+                            self._split_open_page()
+                            self._log(f"split page {seq}: no room for reply")
                             continue
                         fresh = [
                             p for p in candidates if p.seq not in self._moved_this_turn]

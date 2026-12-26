@@ -9,7 +9,11 @@ enough for an exact search.
 """
 from __future__ import annotations
 
+import hashlib
+import logging
+import sqlite3
 import uuid
+from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
 from ..models import Message, PageBlock
@@ -17,6 +21,7 @@ from ..models import Message, PageBlock
 Embedder = Callable[[Sequence[str]], Sequence[Sequence[float]]]
 
 MAX_QUERY_CHARS = 1000
+logger = logging.getLogger(__name__)
 
 
 class L3Error(RuntimeError):
@@ -57,34 +62,75 @@ def _chunk_page(page: PageBlock, size: int, overlap: int) -> list[str]:
     return chunks
 
 
-class L3:
-    """In-memory Chroma index. Each instance has its own collection, so conversations never mix."""
+def _client(path: str | None) -> Any:
+    try:
+        import chromadb
+        from chromadb.config import Settings
+    except ImportError as exc:
+        raise L3Error("Install chromadb to use L3.") from exc
+    settings = Settings(anonymized_telemetry=False)
+    if path is None:
+        return chromadb.EphemeralClient(settings=settings)
+    return chromadb.PersistentClient(path=path, settings=settings)
 
-    def __init__(self, embedder: Embedder | None = None, chunk_size: int = 400, chunk_overlap: int = 80):
+
+def _wipe_deleted_text(path: str) -> None:
+    """Chroma's file keeps the text of deleted entries in unused space. Rewrite it without them."""
+    db = sqlite3.connect(Path(path) / "chroma.sqlite3", timeout=2)
+    try:
+        db.execute("VACUUM")
+    except sqlite3.Error as exc:
+        logger.warning("deleted text may still be in %s: %s", path, exc)
+    finally:
+        db.close()
+
+
+def delete_collections(path: str, names: Iterable[str]) -> None:
+    """Delete the search copies of the given conversations."""
+    client = _client(path)
+    existing = {getattr(c, "name", c) for c in client.list_collections()}
+    for name in existing & set(names):
+        client.delete_collection(name)
+    _wipe_deleted_text(path)
+
+
+class L3:
+    """Chroma index of one conversation. Each conversation has its own collection, so they never mix.
+
+    In memory by default. To keep the index on disk next to a Store:
+        L3(path=store.l3_path, collection=store.l3_collection)
+    """
+
+    def __init__(self, embedder: Embedder | None = None, chunk_size: int = 400, chunk_overlap: int = 80,
+                 path: str | None = None, collection: str | None = None):
         if not 0 <= chunk_overlap < chunk_size // 2:
             raise ValueError("need 0 <= chunk_overlap < chunk_size / 2")
         self.chunk_size, self.chunk_overlap = chunk_size, chunk_overlap
+        if path is not None and collection is None:
+            raise ValueError("an index on disk needs a collection name")
+        self._client, self._path = _client(path), path
         try:
             import numpy
-            import chromadb
-            from chromadb.config import Settings
 
             if embedder is None:
                 from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
                 embedder = DefaultEmbeddingFunction()          # all-MiniLM-L6-v2, runs locally
-            client = chromadb.EphemeralClient(settings=Settings(anonymized_telemetry=False))
-            self._collection = client.create_collection(
-                name=f"prism_l3_{uuid.uuid4().hex}",
-                metadata={"hnsw:space": "cosine"},
-                embedding_function=None,                       # we always pass embeddings ourselves
-            )
         except ImportError as exc:
             raise L3Error("Install chromadb to use L3.") from exc
         self._np = numpy
-        self._embedder = embedder
+        self._embedder = self.embedder = embedder
+        self._name = collection or f"prism_l3_{uuid.uuid4().hex}"
+        self._open_collection()
         self._index: tuple[Any, Any] | None = None             # (page seq, unit vector) of every chunk
         self._last_query: tuple[str, list[list[float]]] | None = None
+
+    def _open_collection(self) -> None:
+        self._collection = self._client.get_or_create_collection(
+            name=self._name,
+            metadata={"hnsw:space": "cosine"},
+            embedding_function=None,                           # we always pass embeddings ourselves
+        )
 
     # ---- write ----
     def add(self, page: PageBlock) -> None:
@@ -97,10 +143,36 @@ class L3:
         self._collection.upsert(
             ids=[f"{page.seq}-{i}" for i in range(len(chunks))],
             documents=chunks,
-            metadatas=[{"seq": page.seq, "topic_id": page.topic_id} for _ in chunks],
+            metadatas=[{"seq": page.seq, "topic_id": page.topic_id, "print": self._fingerprint(chunks)}
+                       for _ in chunks],
             embeddings=self._embed(chunks),
         )
         self._index = None
+
+    def clear(self) -> None:
+        """Forget every page."""
+        self._client.delete_collection(self._name)
+        self._index = None
+        self._open_collection()
+        if self._path is not None:
+            _wipe_deleted_text(self._path)
+
+    def sync(self, pages: Iterable[PageBlock]) -> int:
+        """Make the index match the closed pages given. Returns how many pages were added.
+
+        Normally only missing pages are embedded. If the index holds anything else, such as
+        pages from before a reset or from another embedding model, it is rebuilt.
+        """
+        closed = [p for p in pages if not p.is_open]
+        want = {p.seq: self._fingerprint(_chunk_page(p, self.chunk_size, self.chunk_overlap)) for p in closed}
+        have = {(m["seq"], m.get("print")) for m in self._collection.get(include=["metadatas"])["metadatas"]}
+        if not have <= set(want.items()):
+            self.clear()
+            have = set()
+        missing = [p for p in closed if p.data and (p.seq, want[p.seq]) not in have]
+        for p in missing:
+            self.add(p)
+        return len(missing)
 
     # ---- read ----
     def search(self, query: str, min_score: float, limit: int = 10) -> list[tuple[int, float]]:
@@ -120,6 +192,11 @@ class L3:
         return bool(self._collection.get(where={"seq": seq}, limit=1, include=[])["ids"])
 
     # ---- helpers ----
+    def _fingerprint(self, chunks: list[str]) -> str:
+        """Changes when the text or the embedding model changes."""
+        model = getattr(self._embedder, "__name__", type(self._embedder).__name__)
+        return hashlib.sha256("\0".join([model, *chunks]).encode("utf-8", "replace")).hexdigest()
+
     def _embed(self, texts: list[str]) -> list[list[float]]:
         return [[float(x) for x in vector] for vector in self._embedder(texts)]
 

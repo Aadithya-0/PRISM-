@@ -488,6 +488,47 @@ Tests: `python -B -m unittest tests.test_l3`. Check with the real model: `python
 
 ---
 
+### `Store` (saving and starting fresh, optional)
+Defined in `prism/storage/store.py`. Saves a conversation to SQLite after every user message and reply, so a crash loses no accepted message.
+
+```python
+store = Store("my-chat")                      # .prism/memory/chat-my-chat.db
+l3 = L3(path=store.l3_path, collection=store.l3_collection)
+manager = ContextManager(..., l3=l3, store=store)   # continues the saved conversation
+manager.reset()                               # start fresh; returns the backup file
+manager.reset_all()                           # the same for every saved conversation
+```
+
+- SQLite is the master copy. On a restart, the newest pages that fit go into L1 and the rest into L2, unfinished topic cards are written, and L3 is brought in line with SQLite.
+- Only one program can have a conversation open at a time.
+- If a save fails, the chat goes on, `manager.save_error` says why, and the next save tries again.
+- `reset()` copies the conversation to `.prism/memory/backups/` first. If the copy fails, nothing is cleared. `reset(backup=False)` skips it. Backups hold the full chat and are never deleted for you.
+- To undo a reset, close the program and copy the backup over `chat-<id>.db`.
+- L4 documents are never touched.
+
+Demo: `python demo.py --save my-chat --l3`, `python demo.py --reset my-chat`, `python demo.py --reset-all`. Tests: `python -B -m unittest tests.test_store`.
+
+---
+
+### `SessionManager` (several chats)
+Defined in `prism/sessions.py`. Keeps separate chats, with one open at a time. Each chat has its own `Store` file and L3 collection, so nothing is shared between them.
+
+```python
+sessions = SessionManager(build)              # build(store=..., l3=...) returns a ContextManager
+manager = sessions.create("Kerala trip")      # new chat
+manager = sessions.open(chat_id)              # switch: loads the chat from SQLite
+sessions.list()                               # most recently used first
+sessions.rename(chat_id, "New title")
+sessions.delete(chat_id)                      # keeps a backup
+```
+
+- Always use the manager returned by `create` or `open`. The previous one is closed and refuses messages, so record a reply before switching.
+- Without a title, a chat is listed by its first message.
+
+Try it: `python chat.py` (add `--gemini` for real replies, `--laya` for Laya). Tests: `python -B -m unittest tests.test_sessions`.
+
+---
+
 ### `PageTable` (LocationBook)
 Defined in [`prism/storage/page_table.py:L9-L25`](file:///d:/Projects/PRISM/files/prism/storage/page_table.py#L9-L25).  
 Acts as the Memory Management Unit (MMU) tracking the exact layer residency of every page in the system.
