@@ -19,6 +19,10 @@ logger = logging.getLogger(__name__)
 
 MAX_EXCHANGE_CHARS = 400     # per message, when describing the open topic
 
+# Laya reads 512 tokens in total, and up to 192 of them hold the topic card. Longer messages are
+# cut, and their scores are unreliable: plain server logs scored 0.98 for a billing topic.
+MAX_MESSAGE_TOKENS = 300
+
 # Ensure Hugging Face Hub uses cached checkpoints offline without re-checking commits
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
@@ -91,6 +95,10 @@ def format_topic_card(card: TopicCard) -> str:
     return " | ".join(parts)
 
 
+def _too_long(msg: Message) -> bool:
+    return msg.tokens > MAX_MESSAGE_TOKENS
+
+
 def _latest_exchange(recent: list[Message]) -> list[Message]:
     """The last user message and what followed it. Older messages in the window are left
     out, because they may belong to the previous topic."""
@@ -158,6 +166,7 @@ class LayaSegmenter:
     3. Otherwise: new topic.
 
     Step 2 is a second, smaller question, asked only when step 1 does not decide.
+    A message longer than MAX_MESSAGE_TOKENS always continues, without asking Laya.
 
     The default thresholds were chosen on the "tune" messages in tests/laya_eval.py.
     """
@@ -173,6 +182,9 @@ class LayaSegmenter:
         self.continue_threshold = continue_threshold
         self.model = model                         # e.g. "english", "multilingual"
         self._router_kwargs = router_kwargs or {}
+        # Probabilities behind the last decision, for logs: {"open": p, "topic_<id>": p, "follow_up": p}.
+        # "follow_up" is missing when that question was not needed.
+        self.last_scores: dict[str, float] = {}
 
     # -- public interface (matches Segmenter protocol) -----------------------
 
@@ -183,12 +195,17 @@ class LayaSegmenter:
         recent: list[Message],
         new_msg: Message,
     ) -> SegmentDecision:
+        self.last_scores = {}
         if open_topic is None:
             return SegmentDecision("new")
+        if _too_long(new_msg):
+            logger.info("message of %d tokens is too long for Laya: staying on the topic", new_msg.tokens)
+            return SegmentDecision("continue", confidence=0.0)
 
         texts = {"open": _open_topic_text(open_topic, recent)}
         texts.update({f"topic_{t.id}": format_topic_card(t.card) for t in closed_topics})
         scores = _topic_scores(texts, new_msg, self.model, self._router_kwargs)
+        self.last_scores = dict(scores)
 
         open_score = scores["open"]
         best = max(closed_topics, key=lambda t: scores[f"topic_{t.id}"], default=None)
@@ -197,6 +214,7 @@ class LayaSegmenter:
         if best is not None and best_score >= self.return_threshold and best_score > open_score:
             return SegmentDecision("return", best.id, best_score)
         follow_up = self._follow_up_score(recent, new_msg)
+        self.last_scores["follow_up"] = follow_up
         if follow_up >= self.continue_threshold:
             return SegmentDecision("continue", confidence=follow_up)
         return SegmentDecision("new", confidence=1.0 - follow_up)
@@ -247,6 +265,8 @@ class LayaRouter:
     ) -> dict[int, float]:
         if not topics:
             return {}
+        if _too_long(new_msg):
+            return {t.id: 0.0 for t in topics}     # no reliable answer; L3 search still runs
         texts = {f"topic_{t.id}": format_topic_card(t.card) for t in topics}
         scores = _topic_scores(texts, new_msg, self.model, self._router_kwargs)
         return {t.id: scores[f"topic_{t.id}"] for t in topics}

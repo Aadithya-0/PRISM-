@@ -4,10 +4,12 @@
     PRISM_REAL_EMBEDDINGS=1 python -B -m unittest tests.test_l3     # also test real MiniLM
 """
 import os
+import random
 import re
 import unittest
 
 from prism import ContextManager, FakeCardWriter, L1, L2, L3, Message, PageBlock, PageTable, TopicCard, TopicTable
+from prism.context_manager import is_bare_followup
 from prism.storage.l3 import _chunk_page
 from tests.fulltest import ScriptedRouter, ScriptedSegmenter
 
@@ -91,6 +93,19 @@ class IndexTests(unittest.TestCase):
         self.assertAlmostEqual(hits[0][1], 1.0, places=2)
         self.assertEqual(len(self.l3.search("alpha beta", 0.3, limit=1)), 1)
         self.assertEqual([s for s, _ in self.l3.search("alpha beta", 0.9)], [0])
+
+    def test_long_query_is_searched_in_pieces(self):
+        seen = []
+        l3 = L3(embedder=lambda texts: seen.append(list(texts)) or words_embedder(texts))
+        l3.add(page(0, ("user", "alpha beta")))
+        query = " ".join(f"n{i}" for i in range(350)) + " alpha beta"
+        seen.clear()
+        self.assertEqual([s for s, _ in l3.search(query, 0.15)], [0], "found although the match is at the very end")
+        self.assertTrue(len(seen[0]) > 1 and max(map(len, seen[0])) <= 400)
+        self.assertTrue(all(query[i:i + 80] in "|".join(seen[0]) for i in range(0, len(query) - 80, 40)))
+        seen.clear()
+        l3.search("omega " * 166, 0.1)
+        self.assertEqual(len(seen[0]), 1, "996 characters is still one piece")
 
     def test_rank_only_uses_the_given_pages(self):
         for seq, text in enumerate(["alpha", "alpha beta", "alpha beta gamma", "beta gamma"]):
@@ -188,8 +203,8 @@ def pad(text, tokens):
     return (text + " " + "zz " * tokens * 2)[: tokens * 4]
 
 
-class RetrievalTests(unittest.TestCase):
-    """Each closed page here is one topic of its own unless the test says otherwise."""
+class ConversationCase(unittest.TestCase):
+    """Helpers. Each closed page is one topic of its own unless the test says otherwise."""
 
     def setUp(self):
         self.l3 = L3(embedder=words_embedder)
@@ -216,6 +231,8 @@ class RetrievalTests(unittest.TestCase):
     def in_l1(self):
         return [s for s in self.m.l1.seqs() if s != self.m.open_seq]
 
+
+class RetrievalTests(ConversationCase):
     def test_detail_missing_from_every_card_is_found(self):
         self.build([(1, "the locker code is walnut", 40), (2, "pasta recipe", 40), (3, "guitar chords", 40)])
         self.assertFalse(any("walnut" in t.card.as_text() for t in self.m.topics.all()))
@@ -228,11 +245,33 @@ class RetrievalTests(unittest.TestCase):
         self.turn("show the budget report please now")
         self.assertEqual(len(self.in_l1()), 3)
 
-    def test_large_topic_cannot_fill_l1(self):
-        self.build([(1, f"chapter{i}", 100) for i in range(8)], scores={10: {1: 0.9}})
+    def test_every_page_of_the_top_topic_comes_in_whatever_its_score(self):
+        self.build([(1, f"chapter{i}", 100) for i in range(6)] + [(2, "b", 100)], scores={9: {1: 0.05, 2: 0.04}})
         self.turn("completely different words")
-        self.assertEqual(len(self.in_l1()), 3, "35% of 1000 tokens is three 100-token pages")
+        self.assertEqual(self.in_l1(), [0, 1, 2, 3, 4, 5], "600 tokens is over the 350 budget; topic 2 is not wanted")
+
+    def test_top_topic_still_leaves_room_for_the_message(self):
+        self.build([(1, f"chapter{i}", 100) for i in range(12)], scores={14: {1: 0.9}})
+        self.turn(pad("completely different words", 100))
+        self.assertEqual(len(self.in_l1()), 7, "7 pages, the message and the open page fill the 850 tokens")
         self.assertTrue(any("no room for page" in e for e in self.m.events))
+
+    def test_other_topics_need_the_threshold_and_the_budget(self):
+        self.build([(1, "a", 100), (2, "b", 300), (3, "c", 100), (4, "d", 100)],
+                   scores={6: {1: 0.9, 2: 0.8, 3: 0.7, 4: 0.49}})
+        self.turn("completely different words")
+        self.assertEqual(self.m._last_needed, [0, 1], "topic 3 is over the 350 budget, topic 4 below the threshold")
+
+    def test_a_score_of_zero_is_not_a_similar_topic(self):
+        self.build([(1, "a", 100), (2, "b", 100)])
+        self.turn("completely different words")
+        self.assertEqual(self.in_l1(), [])
+
+    def test_after_a_return_the_reopened_topic_is_the_top_topic(self):
+        self.build([(1, "a", 200), (1, "aa", 200), (2, "b", 100)], scores={5: {2: 0.3}})
+        self.m.segmenter.decisions[5] = ("return", 1)
+        self.turn("completely different words")
+        self.assertEqual(self.m._last_needed, [1, 0], "all 400 tokens of topic 1; topic 2 is below the threshold")
 
     def test_top_topic_first_then_others_above_the_threshold(self):
         scores = {5: {1: 0.6, 2: 0.9, 3: 0.49, 4: 0.0}}
@@ -242,19 +281,24 @@ class RetrievalTests(unittest.TestCase):
         self.assertEqual(self.in_l1(), [0, 1])
 
     def test_when_space_is_short_the_top_topic_wins(self):
-        self.build([(1, "a", 200), (2, "b", 200)], scores={4: {1: 0.9, 2: 0.6}})
+        self.build([(1, "a", 550), (2, "b", 340)], scores={4: {1: 0.9, 2: 0.6}})
         self.turn("completely different words")
         self.assertEqual(self.in_l1(), [0])
 
     def test_best_matching_page_of_a_topic_comes_before_the_newest(self):
-        self.build([(1, "violin strings", 200), (1, "drum kit", 200)], scores={4: {1: 0.9}}, min_score=0.99)
+        self.build([(1, "violin strings", 500), (1, "drum kit", 500)], scores={4: {1: 0.9}}, min_score=0.99)
         self.turn("which violin strings")
         self.assertEqual(self.in_l1(), [0])
 
-    def test_search_hits_come_before_topic_pages(self):
-        self.build([(1, "violin strings", 200), (2, "drum kit", 200)], scores={4: {2: 0.9}})
+    def test_top_topic_then_search_hits_then_other_topics(self):
+        self.build([(1, "violin strings", 100), (2, "drum kit", 100), (3, "flute", 100)], scores={5: {2: 0.9, 3: 0.8}})
         self.turn("which violin strings")
-        self.assertEqual(self.in_l1(), [0])
+        self.assertEqual(self.m._last_needed, [1, 0, 2])
+
+    def test_best_hit_may_exceed_the_budget_after_the_top_topic(self):
+        self.build([(1, "violin strings", 400), (2, "drum kit", 100)], scores={4: {2: 0.9}})
+        self.turn("which violin strings")
+        self.assertEqual(self.m._last_needed, [1, 0])
 
     def test_best_hit_may_exceed_the_budget_but_not_the_ceiling(self):
         self.build([(1, "violin strings", 600), (2, "drum kit", 100)])
@@ -271,19 +315,20 @@ class RetrievalTests(unittest.TestCase):
         self.turn("which violin strings")
         self.assertEqual(len(self.in_l1()), 1)
 
-    def test_a_topic_page_may_not_exceed_the_budget(self):
-        self.build([(1, "a", 400), (2, "b", 100)], scores={4: {1: 0.9}})
+    def test_a_page_of_another_topic_may_not_exceed_the_budget(self):
+        self.build([(1, "a", 400), (2, "b", 100)], scores={4: {1: 0.8, 2: 0.9}})
         self.turn("completely different words")
-        self.assertEqual(self.in_l1(), [], "400 tokens is over the 350 budget, and only a search hit may exceed it")
+        self.assertEqual(self.in_l1(), [1], "400 tokens is over the 350 budget")
 
     def test_a_selected_page_is_kept_before_one_that_was_not_selected(self):
-        self.build([(1, "a", 400), (2, "b", 100)], scores={4: {1: 0.9, 2: 0.6}})
-        for seq in (0, 1):                                 # page 0 is over the budget, so never selected
+        self.build([(1, "a", 400), (2, "violin", 100), (3, "c", 100)], scores={5: {1: 0.8, 2: 0.1, 3: 0.9}})
+        for seq in (0, 1, 2):                              # page 0 is over the budget, so never selected
             self.m.move(seq, self.m.l2, self.m.l1)
-        self.turn("completely different words")
-        self.assertEqual((self.m._last_needed, self.in_l1()), ([1], [0, 1]))
-        self.m.record_reply("yy " * 800)                   # 600 tokens: one page has to go
-        self.assertEqual(self.in_l1(), [1], "page 0 goes, although its topic scores higher")
+        self.turn("which violin")
+        self.assertEqual((self.m._last_needed, self.in_l1()), ([2, 1], [0, 1, 2]))
+        self.m._last_hits = set()                          # judge page 1 by its topic score alone
+        self.m.record_reply("yy " * 700)                   # 525 tokens: one page has to go
+        self.assertEqual(self.in_l1(), [1, 2], "page 0 goes, although its topic scores higher than page 1's")
 
     def test_room_is_left_for_the_message_and_reply(self):
         self.build([(1, "violin strings", 600)], reply_reserve=200)
@@ -340,6 +385,114 @@ class RetrievalTests(unittest.TestCase):
         self.assertIn("hello there", self.turn("hello there"))
         self.assertEqual(self.m._last_needed, [1, 0], "newest first")
         self.assertTrue(any(e.startswith("L3 search failed") for e in self.m.events))
+
+
+class FollowUpTests(ConversationCase):
+    """Messages such as "continue"."""
+
+    def test_which_messages_are_bare_followups(self):
+        for text in ("continue", "ok go on", "OK, go on!", "Yes please.", "got it, thanks", "next?"):
+            self.assertTrue(is_bare_followup(text), text)
+        for text in ("continue the auth work", "???", "", "  ", "no", "go on 2", "it's"):
+            self.assertFalse(is_bare_followup(text), text)
+
+    def spy(self):
+        """Count calls to the segmenter, router and L3 search."""
+        calls = []
+        for obj, name in ((self.m.segmenter, "decide"), (self.m.router, "score"), (self.l3, "search")):
+            def wrapped(*a, real=getattr(obj, name), name=name, **kw):
+                calls.append(name)
+                return real(*a, **kw)
+            setattr(obj, name, wrapped)
+        return calls
+
+    def test_followup_brings_in_nothing_and_keeps_the_last_pages(self):
+        self.build([(1, "violin strings", 60), (2, "please continue ok go on", 60)])
+        self.turn("which violin strings")
+        calls = self.spy()
+        for text in ("continue", "ok go on"):
+            prompt = self.turn(text)
+            self.assertEqual((calls, self.in_l1(), self.m._last_needed), ([], [0], [0]))
+            self.assertEqual(prompt[-1], text)
+        self.assertEqual(self.m._last_hits, {0})
+
+    def test_followup_keeps_a_large_top_topic(self):
+        self.build([(1, f"chapter{i}", 100) for i in range(6)], scores={8: {1: 0.1}})
+        self.turn("completely different words")
+        self.turn("continue")
+        self.assertEqual(sorted(self.m._last_needed), [0, 1, 2, 3, 4, 5])
+
+    def test_followup_with_a_subject_searches_normally(self):
+        self.build([(1, "auth work", 60)])
+        calls = self.spy()
+        self.turn("continue the auth work")
+        self.assertEqual(calls, ["decide", "score", "search"])
+        self.assertEqual(self.in_l1(), [0])
+
+    def test_followup_does_not_bring_back_a_page_that_left(self):
+        self.build([(1, "violin strings", 60)])
+        self.turn("which violin strings")
+        self.m.move(0, self.m.l1, self.m.l2)
+        self.turn("continue")
+        self.assertEqual((self.in_l1(), self.m._last_needed), ([], []))
+
+    def test_kept_pages_make_way_when_the_open_page_grows(self):
+        self.build([(1, "violin strings", 300)], reply_reserve=200, max_page_tokens=900)
+        self.turn("which violin strings", "yy " * 700)      # 525 tokens: 300 + 525 + 200 is over 1000
+        self.turn("continue")
+        self.assertEqual(self.in_l1(), [])
+        self.assertGreaterEqual(self.m.l1.free_tokens, 200)
+
+    def test_followup_still_splits_a_large_page(self):
+        self.build([(1, "violin strings", 60)], max_page_tokens=50)
+        self.turn("which violin strings", "yy " * 100)
+        before = self.m.open_seq
+        self.turn("continue")
+        self.assertNotEqual(self.m.open_seq, before)
+        self.assertTrue(self.l3.has(before))
+
+    def test_first_message_and_no_l3_work_as_usual(self):
+        m, turn = manager(self.l3, {1: "new"})
+        turn("continue")
+        self.assertEqual((m.topics.open_topic_id, len(m.segmenter.calls)), (1, 1))
+        m, turn = manager(None, {1: "new"})
+        turn("hello")
+        turn("continue")
+        self.assertEqual(len(m.segmenter.calls), 2, "without L3 nothing is skipped")
+
+    def test_short_query_borrows_past_the_followups(self):
+        self.build([(1, "violin strings", 60)])
+        self.turn("which violin strings were good for beginners", "fine")
+        for _ in range(8):                                  # enough to push it out of the recent messages
+            self.turn("continue", "fine")
+        self.turn("and the second one")
+        self.assertEqual(self.m._last_hits, {0})
+
+    def test_random_conversations_with_followups(self):
+        words = "violin drum flute pasta login token travel boat".split()
+        followups = 0
+        for seed in range(6):
+            rng = random.Random(seed)
+            decisions = {i: "new" for i in range(1, 80) if i == 1 or rng.random() < 0.2}
+            m, turn = manager(L3(embedder=words_embedder), decisions, writer=NoCards(), max_tokens=400,
+                              reply_reserve=40, max_page_tokens=80, min_score=0.05, protect_recent_pages=1)
+            for _ in range(79):
+                bare = rng.random() < 0.4
+                text = rng.choice(["continue", "ok go on"]) if bare else pad(rng.choice(words), rng.randint(4, 60))
+                had_topic, before = m.topics.open_topic_id is not None, set(m.l1.seqs())
+                prompt = turn(text)
+                self.assertEqual(prompt[-1], text)
+                self.assertGreaterEqual(m.l1.free_tokens, 40)
+                self.assertFalse(set(m.l1.seqs()) & set(m.l2.seqs() if hasattr(m.l2, "seqs") else
+                                                        [p.seq for p in m.l2.pages()]))
+                if bare and had_topic:
+                    followups += 1
+                    self.assertLessEqual(set(m.l1.seqs()) - before, {m.open_seq}, "only a new open page may appear")
+                m.record_reply(pad("reply", rng.randint(4, 60)))
+                self.assertLessEqual(m.l1.used_tokens if hasattr(m.l1, "used_tokens") else
+                                     sum(p.tokens for p in m.l1.pages()), 400)
+            self.assertFalse([e for e in m.events if e.startswith("L3 ")])
+        self.assertGreater(followups, 100)
 
 
 if __name__ == "__main__":

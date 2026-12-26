@@ -4,6 +4,9 @@ Run from the project root (needs the cached Laya checkpoint, no network):
     python -B tests/laya_eval.py                  # accuracy of LayaSegmenter and LayaRouter
     python -B tests/laya_eval.py --raw out.json   # also save raw model answers for tuning
 
+Every topic's probability for every message is printed and saved to
+test_reports/laya_probabilities.md, with a table of what each threshold would do.
+
 Each case: (split, open topic, closed topics, message, expected action, topics needed).
 "tune" cases are for choosing thresholds; "test" cases are only for reporting.
 The open topic's card is just its first message, because PRISM writes the full card on close.
@@ -98,13 +101,45 @@ def build(case):
     return open_topic, closed, recent, Message("user", text), action, want_id, {TOPICS[k][0] for k in needed}
 
 
+THRESHOLDS = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7)
+
+
+def probability_lines(row, threshold):
+    """One line per topic, highest probability first."""
+    names = {t[0]: t[3] for t in TOPICS.values()}
+    items = [(row["open_score"], f"{names[row['open']]} (open)", None)]
+    items += [(p, names[tid], tid) for tid, p in row["scores"].items()]
+    lines = []
+    for p, name, tid in sorted(items, key=lambda x: -x[0]):
+        note = "" if tid is None else ("bring in" if p >= threshold else "leave out")
+        if tid in row["needed"]:
+            note += ", needed"
+        lines.append(f"{p:.3f} {'#' * round(p * 20):<20} {name}{'  <- ' + note if note else ''}")
+    f = row["follow_up"]
+    lines.append("follow-up: " + ("not asked (a closed topic won)" if f is None else f"{f:.3f}"))
+    return lines
+
+
+def threshold_table(rows):
+    """What each needed_threshold would do to the closed topics."""
+    pairs = [(p, tid in r["needed"]) for r in rows for tid, p in r["scores"].items()]
+    lines = ["| threshold | needed topics found | unneeded topics brought in |", "|---|---|---|"]
+    for t in THRESHOLDS:
+        lines.append(f"| {t} | {sum(p >= t and n for p, n in pairs)}/{sum(n for _, n in pairs)} "
+                     f"| {sum(p >= t and not n for p, n in pairs)}/{sum(not n for _, n in pairs)} |")
+    return lines
+
+
 def main():
     from prism.deciders.laya_decider import LayaRouter, LayaSegmenter
 
     ap = argparse.ArgumentParser(description="Accuracy of the Laya deciders on labelled messages")
     ap.add_argument("--needed", type=float, default=0.4, help="needed_threshold used to judge the router")
     ap.add_argument("--raw", help="also save every decision and score to this JSON file")
+    ap.add_argument("--out", default=str(ROOT_DIR / "test_reports" / "laya_probabilities.md"),
+                    help="where to save the probability report")
     args = ap.parse_args()
+    report = ["# Laya probabilities", "", f"needed_threshold {args.needed}", ""]
 
     segmenter, router, rows = LayaSegmenter(), LayaRouter(), []
     for case in CASES:
@@ -113,14 +148,23 @@ def main():
         scores = router.score(closed, recent, msg)
         ok = d.action == action and d.topic_id == want_id
         rows.append(dict(split=case[0], text=msg.content, want=[action, want_id], got=[d.action, d.topic_id], ok=ok,
-                         needed=sorted(needed), scores=scores))
-        print(f"{'ok   ' if ok else 'WRONG'} want {action} {want_id or ''} got {d.action} {d.topic_id or ''} | {msg.content}", flush=True)
+                         needed=sorted(needed), scores=scores, open=open_topic.id,
+                         open_score=segmenter.last_scores["open"], follow_up=segmenter.last_scores.get("follow_up")))
+        head = f"{'ok   ' if ok else 'WRONG'} want {action} {want_id or ''} got {d.action} {d.topic_id or ''} | {msg.content}"
+        body = probability_lines(rows[-1], args.needed)
+        print(head, *("      " + line for line in body), sep="\n", flush=True)
+        report += [f"**{head}**", "```", *body, "```", ""]
     for split in ("tune", "test"):
         part = [r for r in rows if r["split"] == split]
         pairs = [(p >= args.needed, tid in r["needed"]) for r in part for tid, p in r["scores"].items()]
         print(f"[{split}] topic decisions {sum(r['ok'] for r in part)}/{len(part)} | "
               f"needed topics found {sum(a and b for a, b in pairs)}/{sum(b for _, b in pairs)} | "
               f"unneeded topics brought in {sum(a and not b for a, b in pairs)}/{sum(not b for _, b in pairs)}")
+    table = threshold_table(rows)
+    print("", *table, sep="\n")
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text("\n".join(report + ["## What each threshold would do", "", *table, ""]), encoding="utf-8")
+    print(f"\nsaved to {args.out}")
     if args.raw:
         Path(args.raw).write_text(json.dumps(rows, indent=1), encoding="utf-8")
 

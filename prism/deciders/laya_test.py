@@ -128,6 +128,35 @@ class TestLayaSegmenterMocked(unittest.TestCase):
         result = self._run({"open": 0.1, "follow_up": 0.7})
         self.assertEqual((result.action, result.confidence), ("continue", 0.7))
 
+    def test_long_message_is_not_given_to_laya(self):
+        open_t, closed = _topic(1, "open one"), [_topic(2, "closed one", closed=True)]
+        recent = [Message("user", "earlier question")]
+        for chars, calls in ((1200, 2), (1204, 0)):        # 300 tokens is asked, 301 is not
+            reset_shared_router()
+            mock = MagicMock()
+            mock.predict = MagicMock(side_effect=_mock_laya_predict_noul({"open": 0.0, "topic_2": 0.3, "follow_up": 0.0}))
+            msg = Message("user", "x" * chars)
+            with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock):
+                action = LayaSegmenter().decide(open_t, closed, recent, msg).action
+                scores = LayaRouter().score(closed, recent, msg)
+                first = LayaSegmenter().decide(None, closed, recent, msg).action
+            self.assertEqual(mock.predict.call_count, calls)
+            self.assertEqual((action, scores), ("new", {2: 0.3}) if calls else ("continue", {2: 0.0}))
+            self.assertEqual(first, "new")
+
+    def test_last_scores_are_kept_for_logs(self):
+        recent = [Message("user", "earlier question")]
+        for scores, expected in (
+            ({"open": 0.1, "topic_2": 0.2, "follow_up": 0.7}, {"open": 0.1, "topic_2": 0.2, "follow_up": 0.7}),
+            ({"open": 0.1, "topic_2": 0.9, "follow_up": 0.7}, {"open": 0.1, "topic_2": 0.9}),   # follow-up not asked
+        ):
+            reset_shared_router()
+            seg, mock = LayaSegmenter(), MagicMock()
+            mock.predict = _mock_laya_predict_noul(scores)
+            with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock):
+                seg.decide(_topic(1, "open one"), [_topic(2, "closed one", closed=True)], recent, Message("user", "test"))
+            self.assertEqual(seg.last_scores, expected)
+
     def test_new_when_nothing_matches(self):
         result = self._run({"open": 0.1, "topic_2": 0.4, "follow_up": 0.1}, [_topic(2, "Old", closed=True)])
         self.assertEqual(result.action, "new")
@@ -502,6 +531,13 @@ class TestLayaLiveSDK(unittest.TestCase):
     def tearDown(self):
         reset_shared_router()
 
+    @staticmethod
+    def _log(title: str, scores: dict) -> None:
+        """Print each probability, highest first."""
+        print(f"\n  {title}")
+        for name, p in sorted(scores.items(), key=lambda kv: -kv[1]):
+            print(f"    {p:.3f}  {name}")
+
     def test_live_segmenter_continue(self):
         """A clear follow-up message should be classified as 'continue'."""
         seg = LayaSegmenter()
@@ -514,6 +550,7 @@ class TestLayaLiveSDK(unittest.TestCase):
             open_t, [], recent,
             Message("user", "Great, how long will the refund take?"),
         )
+        self._log("Great, how long will the refund take?", seg.last_scores)
         self.assertEqual(result.action, "continue")
 
     def test_live_segmenter_new_topic(self):
@@ -528,6 +565,7 @@ class TestLayaLiveSDK(unittest.TestCase):
             open_t, [], recent,
             Message("user", "What's the weather like in Tokyo tomorrow?"),
         )
+        self._log("What's the weather like in Tokyo tomorrow?", seg.last_scores)
         self.assertEqual(result.action, "new")
 
     def test_live_router_scores(self):
@@ -541,6 +579,7 @@ class TestLayaLiveSDK(unittest.TestCase):
             topics, [],
             Message("user", "Did the refund go through for invoice 4411?"),
         )
+        self._log("Did the refund go through for invoice 4411?", {t.card.label: scores[t.id] for t in topics})
         self.assertEqual(set(scores.keys()), {1, 2})
         for tid, val in scores.items():
             self.assertIsInstance(val, float)
@@ -558,6 +597,8 @@ class TestLayaLiveSDK(unittest.TestCase):
             topics, [],
             Message("user", "What happened with the refund for that duplicate charge on invoice 4411?"),
         )
+        self._log("What happened with the refund for that duplicate charge on invoice 4411?",
+                  {t.card.label: scores[t.id] for t in topics})
         # Billing topic should score higher than debugging topic for a billing question
         self.assertGreater(
             scores[1], scores[2],

@@ -474,11 +474,14 @@ An in-memory holding area for pages that were evicted from `L1`. It has no token
 Defined in `prism/storage/l3.py`. L3 is a search index over the original text of closed pages. It holds copies: pages themselves live only in L1 or L2, and L3 never appears in the page table. Pass `l3=L3()` to `ContextManager` to use it. Without it, a wanted topic brings back all its pages, as before.
 
 - **Indexing**: when a page closes, each user message is stored together with its replies, in 400-character chunks. ChromaDB stores them in memory and `all-MiniLM-L6-v2` creates the embeddings. Nothing survives a restart yet.
-- **Choosing pages**, in this order, until 35% of L1 is used (`retrieval_budget`):
-  1. up to 3 pages (`max_hits`) whose best chunk scores at least `min_score` (0.3), from any topic
-  2. pages of closed topics at or above `needed_threshold`, most probable topic first
-  3. older pages of the open topic
-- Only the best search hit may go over the budget, and only if it fits below `high_water`.
+- **Choosing pages**, in this order:
+  1. every page of the most similar topic, whatever its score, as long as it fits below `high_water` with the message and reply. After a return, this is the reopened topic
+  2. up to 3 pages (`max_hits`) whose best chunk scores at least `min_score` (0.3), from any topic
+  3. pages of other closed topics at or above `needed_threshold`, most probable topic first
+  4. older pages of the open topic
+- Steps 2 to 4 share 35% of L1 (`retrieval_budget`). Only the best search hit may go over that.
+- **Long messages**: Laya cannot judge messages over 300 tokens, so the topic stays the same and only the L3 search looks for old pages. The search handles a long message in pieces.
+- **Bare follow-ups**: with L3 on, messages like "continue" or "ok go on" skip segmentation, routing and search. They keep the pages of the last turn and bring in nothing new.
 - An L3 error is written to `events` and never fails the turn.
 
 Tests: `python -B -m unittest tests.test_l3`. Check with the real model: `python -B tests/l3_eval.py`.

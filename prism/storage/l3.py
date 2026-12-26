@@ -16,6 +16,8 @@ from ..models import Message, PageBlock
 
 Embedder = Callable[[Sequence[str]], Sequence[Sequence[float]]]
 
+MAX_QUERY_CHARS = 1000
+
 
 class L3Error(RuntimeError):
     """Raised when the L3 index cannot be used."""
@@ -82,7 +84,7 @@ class L3:
         self._np = numpy
         self._embedder = embedder
         self._index: tuple[Any, Any] | None = None             # (page seq, unit vector) of every chunk
-        self._last_query: tuple[str, list[float]] | None = None
+        self._last_query: tuple[str, list[list[float]]] | None = None
 
     # ---- write ----
     def add(self, page: PageBlock) -> None:
@@ -131,9 +133,15 @@ class L3:
             seqs = np.array([m["seq"] for m in data["metadatas"]])
             self._index = (seqs, self._unit(np.asarray(data["embeddings"], dtype=float)))
         if self._last_query is None or self._last_query[0] != query:
-            self._last_query = (query, self._embed([query])[0])
+            # The embedding model reads about 256 tokens, so a long query is searched in pieces.
+            pieces = [query]
+            if len(query) > MAX_QUERY_CHARS:
+                step = self.chunk_size - self.chunk_overlap
+                pieces = [query[i:i + self.chunk_size] for i in range(0, len(query) - self.chunk_overlap, step)]
+            self._last_query = (query, self._embed(pieces))
         seqs, vectors = self._index
-        scores = vectors @ self._unit(np.asarray([self._last_query[1]], dtype=float))[0]
+        # a chunk's score is its best match with any piece of the query
+        scores = (vectors @ self._unit(np.asarray(self._last_query[1], dtype=float)).T).max(axis=1)
         best: dict[int, float] = {}
         for seq, score in zip(seqs.tolist(), scores.tolist()):
             best[seq] = max(score, best.get(seq, -1.0))

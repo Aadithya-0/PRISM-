@@ -9,13 +9,25 @@ from __future__ import annotations
 from collections import deque
 
 from .deciders import CardWriter, Router, Segmenter
+import re
+
 from .models import Message, PageBlock
+from .deciders.interfaces import SegmentDecision
 from .storage import L1, L1FullError, L2, L3, PageTable, StorageProtocol, TopicTable
 
 # temporary topic label = first 60 characters of first message
 PLACEHOLDER_CHARS = 60
 # a message with fewer words than this may borrow the previous user message for its search
 SHORT_QUERY_WORDS = 6
+# a message made only of these words asks for more of the same, not for anything old
+FILLER_WORDS = {"continue", "go", "on", "ahead", "yes", "ok", "okay", "sure", "next", "more",
+                "please", "thanks", "got", "it"}
+
+
+def is_bare_followup(text: str) -> bool:
+    """True for messages like "continue" or "ok, go on!". Needs at least one word."""
+    words = re.findall(r"\w+", text.lower())
+    return bool(words) and all(w in FILLER_WORDS for w in words)
 
 
 class ContextManager:
@@ -56,6 +68,8 @@ class ContextManager:
         self.retrieval_budget = retrieval_budget
         self._last_needed: list[int] = []      # pages needed for this turn, most important first
         self._last_hits: set[int] = set()      # the needed pages that L3 search found
+        self._top_pages: set[int] = set()      # pages of the most similar topic, not limited by the budget
+        self._last_real_message: str | None = None  # last user message that was not a bare follow-up
         self._moved_this_turn: set[int] = set()
         self.events: list[str] = []
 
@@ -86,7 +100,9 @@ class ContextManager:
                 f"User message ({msg.tokens} tokens) exceeds L1 max capacity ({self.l1.max_tokens})")
 
         open_topic = self.topics.open_topic
-        decision = self.segmenter.decide(
+        # With L3, "continue" or "ok go on" keeps the topic and the pages of the last turn.
+        followup = self.l3 is not None and open_topic is not None and is_bare_followup(user_text)
+        decision = SegmentDecision("continue") if followup else self.segmenter.decide(
             open_topic, self.topics.closed_topics(), list(self._tail), msg
         )
 
@@ -123,13 +139,18 @@ class ContextManager:
         # 1. same topic, old topic, or new?
         self._apply_segmentation(decision, msg, is_split)
         # 2. which topics are needed?
-        scores = self._route(msg)
+        scores = {**self._last_scores, open_topic.id: 1.0} if followup else self._route(msg)
         self._last_scores = dict(scores)
         # Decide which pages are needed before adding the message, so that making room
         # for it does not push out a page this turn is about to use.
-        self._last_hits = set()
-        self._last_needed = (self._pages_of_wanted_topics(scores) if self.l3 is None
-                             else self._select_pages(msg, scores, decision.action == "continue"))
+        if followup:
+            # Keep what is still in L1 and still fits: the open page grows every turn.
+            in_l1 = [s for s in self._last_needed if self.page_table.where(s) == "L1"]
+            self._last_needed = self._fit(in_l1, msg)
+        else:
+            self._last_hits, self._top_pages = set(), set()
+            self._last_needed = (self._pages_of_wanted_topics(scores) if self.l3 is None
+                                 else self._select_pages(msg, scores, decision.action))
         # 3. save the message
         self._add_to_open_page(msg, is_reply=False)
         # 4. L2 -> L1 for needed pages
@@ -139,6 +160,8 @@ class ContextManager:
         if self.reply_reserve > 0:
             self._make_room(self.reply_reserve, scores, self._protected(self._last_needed))
         self._tail.append(msg)
+        if not is_bare_followup(user_text):
+            self._last_real_message = user_text
         # 6. pages sorted by number with gap markers
         return self.l1.render()
 
@@ -307,20 +330,35 @@ class ContextManager:
         return [seq for tid in self._wanted_topics(scores)
                 for seq in sorted(self.topics.get(tid).page_seqs, reverse=True)]
 
-    def _select_pages(self, msg: Message, scores: dict[int, float], same_topic: bool) -> list[int]:
-        """With L3: choose closed pages, most important first, until the budget is used.
+    def _select_pages(self, msg: Message, scores: dict[int, float], action: str) -> list[int]:
+        """With L3: choose closed pages, most important first.
 
-        1. The best search hits, from any topic.
-        2. Pages of wanted closed topics: best topic first, best-matching page first.
-        3. Older pages of the open topic, best match first.
+        1. Every page of the most similar topic, whatever its score. The budget does not
+           apply to these; they only have to fit in L1.
+        2. The best search hits, from any topic.
+        3. Pages of other closed topics at or above needed_threshold, best topic first.
+        4. Older pages of the open topic.
+        Within a topic, the best-matching page comes first.
         """
-        query, hits = self._search(msg, same_topic)
+        query, hits = self._search(msg, action == "continue")
         self._last_hits = set(hits)
         open_id = self.topics.open_topic_id
-        order = list(hits)
-        for tid in [t for t in self._wanted_topics(scores) if t != open_id] + [open_id]:
-            order += self._rank(query, [s for s in self.topics.get(tid).page_seqs if s != self._open_seq])
 
+        def pages(tid: int) -> list[int]:
+            return self._rank(query, [s for s in self.topics.get(tid).page_seqs if s != self._open_seq])
+
+        closed = {tid: p for tid, p in scores.items() if tid != open_id and p > 0}
+        # After a return, the most similar topic is the one just reopened.
+        top = open_id if action == "return" else max(closed, key=closed.get, default=None)
+        top_pages = pages(top) if top is not None else []
+        self._top_pages = set(top_pages)
+        order = top_pages + hits
+        for tid in [t for t in self._wanted_topics(scores) if t != open_id] + [open_id]:
+            order += pages(tid)
+        return self._fit(order, msg)
+
+    def _fit(self, order: list[int], msg: Message) -> list[int]:
+        """The pages from `order` that fit the budget and the room left in L1."""
         # These pages stay in L1 whatever happens, so selecting one costs no extra room.
         always_kept = self._protected([])
         used = sum(self.l1.get(s).tokens for s in always_kept) + msg.tokens + self.reply_reserve
@@ -330,8 +368,15 @@ class ContextManager:
         for seq in dict.fromkeys(order):
             tokens = self._page(seq).tokens
             extra = 0 if seq in always_kept else tokens
+            if seq in self._top_pages:
+                if extra <= room:
+                    selected.append(seq)
+                    room -= extra
+                elif self.page_table.where(seq) == "L2":
+                    self._log(f"no room for page {seq} of topic {self._page(seq).topic_id}")
+                continue
             # Only the best search hit may go over the budget, and never past the room there is.
-            may_exceed = not selected and seq in self._last_hits
+            may_exceed = seq in self._last_hits and not self._last_hits & set(selected)
             if extra <= room and (tokens <= budget or may_exceed):
                 selected.append(seq)
                 room -= extra
@@ -342,10 +387,10 @@ class ContextManager:
 
     def _search(self, msg: Message, same_topic: bool) -> tuple[str, list[int]]:
         """(query used, best pages). A short message with no match, such as "and the second
-        one?", is searched again together with the previous user message, unless the topic
-        just changed: then the previous message is about something else."""
+        one?", is searched again together with the last user message that was not a bare
+        follow-up, unless the topic just changed: then that message is about something else."""
         queries = [msg.content]
-        previous = next((m.content for m in reversed(self._tail) if m.role == "user"), None)
+        previous = self._last_real_message
         if same_topic and previous and len(msg.content.split()) < SHORT_QUERY_WORDS:
             queries.append(f"{previous}\n{msg.content}")
         try:
