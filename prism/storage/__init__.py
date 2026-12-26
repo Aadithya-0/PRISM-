@@ -2,6 +2,7 @@
 from .base import StorageProtocol
 from .l1 import L1, L1FullError
 from .l2 import L2
+from .l3 import L3, L3Error
 from .l4 import L4, L4StorageError
 from .page_table import LocationBook, PageTable
 from .topic_table import TopicTable
@@ -11,6 +12,8 @@ __all__ = [
     "L1",
     "L1FullError",
     "L2",
+    "L3",
+    "L3Error",
     "L4",
     "L4StorageError",
     "PageTable",

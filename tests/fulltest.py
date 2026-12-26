@@ -1,10 +1,10 @@
 """PRISM full test suite: ONE file, every scenario, full state logged to files.
 
 Run from the project root:
-    python -B tests/test_prism_full.py                 # writes test_reports/prism_test_report.md (+ .jsonl)
-    python -B tests/test_prism_full.py --out my_dir    # choose the output folder
-    python -B tests/test_prism_full.py --only P2       # run tests whose id/name contains "P2"
-    python -B tests/test_prism_full.py --list          # list all tests
+    python -B tests/fulltest.py                 # writes test_reports/prism_test_report.md (+ .jsonl)
+    python -B tests/fulltest.py --out my_dir    # choose the output folder
+    python -B tests/fulltest.py --only P2       # run tests whose id/name contains "P2"
+    python -B tests/fulltest.py --list          # list all tests
 
 Two files are STREAMED while the tests run (flushed after every line, so you can tail them):
     prism_test_report.md      human-readable: per turn topic table, page table, L1 bar, L2, prompt, events
@@ -328,15 +328,21 @@ class SpyCardWriter:
         return self.inner.write(old_card, pages)
 
 
-class MockLayaRouter:
-    """Stands in for laya.Router: returns Laya-shaped responses and records calls."""
+def noul(p):
+    """One yes/no answer in the exact shape the real Laya model returns."""
+    return dict(type="noul", noul=p, confidence=max(p, 1 - p), answer_confidence=max(p, 1 - p),
+                action=dict(act_probability=1.0))
 
-    def __init__(self, answers):
-        self.answers, self.calls = answers, []
+
+class MockLayaRouter:
+    """Stands in for laya.Router. scores: {question id: probability}; unlisted questions score 0. Records calls."""
+
+    def __init__(self, scores=None):
+        self.scores, self.calls = scores or {}, []
 
     def predict(self, state, questions, **kw):
         self.calls.append(dict(state=state, questions=questions, kwargs=kw))
-        return {"answers": self.answers, "routing": {"model": "english"}}
+        return {"answers": {q: noul(self.scores.get(q, 0.0)) for q in questions}, "routing": {"model": "english"}}
 
 
 class Harness:
@@ -865,8 +871,9 @@ class TestTurnIntegrity(PrismCase):
         self.check(err is None, f"record_reply did not raise (got {type(err).__name__ + ': ' + str(err) if err else 'no error'}) — otherwise the reply is lost")
         if err is None:
             self.check(reply in [x.content for x in h.mgr.l1.get(h.mgr.open_seq).data], "the reply is stored in the open page")
-            self.check(any("forced" in e or "no room" in e for e in h.last["ev_p"] + h.last["ev_r"]) or h.mgr.l1.free_tokens >= 0,
-                       "any forced eviction of a needed page is visible in the events")
+            forced = [int(m.group(1)) for e in h.last["ev_r"] for m in [re.search(r"forced demotion of page (\d+)", e)] if m]
+            self.eq(forced, [0], "the needed page 0 was demoted for the reply, and the event says so")
+            self.eq(h.mgr.page_table.where(0), "L2", "page 0 is in L2, not lost")
 
     def test_T4_reply_reserve_makes_room_before_the_model_call(self):
         """With reply_reserve=N, prepare_context frees N tokens by demoting unprotected pages."""
@@ -905,6 +912,67 @@ class TestTurnIntegrity(PrismCase):
         self.check(isinstance(err, L1FullError), "new-topic variant: L1FullError raised (both pages are protected)")
         self.eq(structure(snap(new.mgr)), structure(before),
                 "new-topic variant: state unchanged (the old topic must not be closed and an empty page opened by a call that failed)")
+
+    def test_T7_a_user_message_wins_over_needed_pages(self):
+        """If only needed pages stand in the way, they are demoted: the user's message must never be lost."""
+        for action, pages in (("new", [0, 1]), ("continue", [0])):
+            h = self.mk(max_tokens=100, protect_recent_pages=1, seg={1: "new", 2: "new", 3: action},
+                        rt={3: {1: 0.9, 2: 0.9}}, label=f"{action}, needed pages fill L1")
+            h.turn(tok(20, "a"), tok(20))
+            h.turn(tok(20, "b"), tok(20))
+            msg = tok(30, "important")
+            err = h.try_turn(msg)
+            self.check(err is None, f"[{action}] no error (got {type(err).__name__ if err else 'none'})")
+            self.check(msg in contents(h.last["prompt"]), f"[{action}] the message is in the prompt")
+            self.eq(h.mgr.page_table.where(0), "L2", f"[{action}] the oldest needed page made way")
+            self.eq([s for s, _, _ in h.moves()].count(0), 1, f"[{action}] page 0 moved once, not straight back in")
+            self.check(any("needed page 0" in e for e in h.last["ev_p"]), f"[{action}] demoting a needed page is logged")
+
+    def test_T11_a_reply_too_big_for_the_open_page_starts_a_new_one(self):
+        """If the open page itself leaves no room, it is sealed and the reply goes on a new page of the same topic."""
+        h = self.mk(max_tokens=100, protect_recent_pages=1, seg={1: "new"})
+        h.turn(tok(30, "a"), tok(40))
+        reply = tok(30, "long reply")
+        err = h.try_turn(tok(10, "b"), reply)
+        self.check(err is None, f"no error (got {type(err).__name__ if err else 'none'})")
+        m = h.mgr
+        self.eq((len(m.topics.all()), m.topics.get(1).page_seqs, m.open_seq), (1, [0, 1], 1), "same topic, now with a second page")
+        self.eq(contents(m.l1.get(1).data), [reply], "the reply is on the new page")
+        self.eq(m.page_table.where(0), "L2", "the full page moved to L2")
+        before = structure(snap(m))
+        self.raises(L1FullError, lambda: m.record_reply(tok(101)), "a reply bigger than all of L1 is still refused")
+        self.eq(structure(snap(m)), before, "and that refusal changes nothing")
+
+    def test_T8_forced_demotion_picks_the_least_needed_page(self):
+        """When every page is needed and a reply does not fit, the lowest-scoring page goes, whatever its age."""
+        for scores, victim in (({1: 0.9, 2: 0.6}, 1), ({1: 0.6, 2: 0.9}, 0)):
+            h = self.mk(max_tokens=100, protect_recent_pages=1, seg={1: "new", 2: "new", 3: "new"}, rt={3: scores},
+                        label=f"scores {scores}")
+            h.turn(tok(20, "a"), tok(10))
+            h.turn(tok(20, "b"), tok(10))
+            h.turn(tok(10, "c"), tok(35))
+            self.eq(h.moves("reply"), [(victim, "L1", "L2")], f"scores {scores}: page {victim} was demoted")
+
+    def test_T9_a_failed_move_leaves_the_page_where_it_was(self):
+        """move() puts the page back if the destination refuses it."""
+        h = self.mk(max_tokens=100, high=0.5, low=0.3, protect_recent_pages=1, seg={1: "new", 2: "new"})
+        h.turn(tok(30, "a"), tok(30))
+        h.turn(tok(30, "b"), tok(20))
+        m = h.mgr
+        self.eq(m.page_table.where(0), "L2", "setup: the 60-token page 0 is in L2")
+        self.raises(L1FullError, lambda: m.move(0, m.l2, m.l1), "moving it into a full L1 is refused")
+        self.check(m.l2.has(0) and not m.l1.has(0), "page 0 is still in L2")
+        self.eq(invariants(m), [], "all invariants still hold")
+
+    def test_T10_pages_moved_this_turn_are_not_victims(self):
+        """The no-thrash guard: a page that already moved this turn is never picked for demotion."""
+        h = self.mk(max_tokens=500, protect_recent_pages=1, seg={1: "new", 2: "new", 3: "new"})
+        for name in "abc":
+            h.turn(tok(10, name), tok(5))
+        m = h.mgr
+        self.eq(m._pick_victim({}, {2}), 0, "setup: page 0 is normally the first victim")
+        m._moved_this_turn = {0}
+        self.eq(m._pick_victim({}, {2}), 1, "page 0 moved this turn, so page 1 is picked")
 
 
 # ══════════════════════════════════════════════════════════════════ C: cards
@@ -956,6 +1024,7 @@ class TestDeciders(PrismCase):
         r = d("Which goa beach has the best nightlife")
         self.eq((r.action, r.topic_id), ("return", 1), "message matching a closed topic better than the open one: return to it")
         self.eq(d("Quantum entanglement superposition experiments").action, "new", "unrelated message: new")
+        self.eq(d("goa weather forecast umbrella").action, "new", "1 of 4 words match a closed topic (0.25 < 0.34): new, not return")
         self.eq(d("ok thanks").action, "continue", "very short message with no overlap: continue")
 
     def test_D2_KeywordRouter_scores(self):
@@ -983,42 +1052,47 @@ class TestDeciders(PrismCase):
         self.check(len(w.write(None, many).entities) <= 10, "entities are capped at 10")
 
     def test_D4_LayaSegmenter_decision_rules(self):
-        """LayaSegmenter turns Laya's answer into a decision: confidence floor, strict return threshold, question shape."""
+        """LayaSegmenter: return if a closed topic wins, else continue if it is a follow-up, else new."""
         from unittest.mock import patch
         op = topic_with(3, "python decorators", open_=True)
         closed = [topic_with(1, "goa trip"), topic_with(2, "quantum")]
         msg = Message("user", "hello")
-        recent = [Message("user", "earlier text")]
 
-        def run(choice, confidence, probabilities=None, **kw):
+        recent = [Message("user", "older topic"), Message("user", "what is a closure"), Message("assistant", "a function")]
+
+        def run(open_, t1=0.0, t2=0.0, follow=0.0, recent=recent, **kw):
             reset_shared_router()
-            probabilities = probabilities or {}
-            mock = MockLayaRouter({"segment": {"choice": choice, "confidence": confidence, "probabilities": probabilities}})
+            mock = MockLayaRouter({"open": open_, "topic_1": t1, "topic_2": t2, "follow_up": follow})
             with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock):
                 d = LayaSegmenter(**kw).decide(op, closed, recent, msg)
-            return d, mock
+            return (d.action, d.topic_id), mock
 
-        d, mock = run("continue", 0.9)
-        q = mock.calls[0]["questions"]["segment"]
-        self.check(q["type"] == "choice", "asks a choice question")
-        self.eq(sorted(q["criteria"].keys()), ["continue", "new", "return:1", "return:2"], "criteria: continue, new and one return:<id> per closed topic")
-        self.check("NEWEST user message: hello" in mock.calls[0]["state"] and "earlier text" in mock.calls[0]["state"], "state contains the recent messages and the newest one")
-        self.eq(d.action, "continue", "choice 'continue' -> continue")
-        self.eq(run("new", 0.9)[0].action, "new", "choice 'new' -> new")
-        self.eq(run("return:2", 0.9, {"return:2": 0.9})[0].topic_id, 2, "confident return:2 -> return to topic 2")
-        self.eq(run("return:2", 0.9, {"return:2": 0.7})[0].action, "new", "return with probability 0.7 < 0.8: treated as new (strict merge)")
-        self.eq(run("return:2", 0.5, {"return:2": 0.95})[0].action, "continue", "confidence 0.5 < 0.6: falls back to continue")
-        self.eq(run("return:2", 0.9, {})[0].action, "new", "return without a probability: treated as new, no crash")
-        reset_shared_router()
-        seg = LayaSegmenter()
-        self.eq(seg.decide(None, closed, [], msg).action, "new", "no open topic: new (no Laya call needed)")
+        got, mock = run(0.6, follow=0.9)
+        self.eq(got, ("continue", None), "a follow-up: continue")
+        self.eq(sorted(mock.calls[0]["questions"]), ["open", "topic_1", "topic_2"], "one question for the open topic and one per closed topic")
+        self.eq(mock.calls[0]["state"], "user: hello", "for topics, Laya is shown only the new message")
+        self.eq(mock.calls[1]["state"], {"current_conversation": "user: what is a closure\nassistant: a function", "new_message": "hello"},
+                "for the follow-up, it is shown the latest exchange and the new message")
+        self.eq(len(mock.calls), 2, "two calls in total")
+        got, mock = run(0.1, t1=0.4, t2=0.7, follow=0.9)
+        self.eq((got, len(mock.calls)), (("return", 2), 1), "the best closed topic wins: return to topic 2, no second call")
+        self.eq(run(0.8, t2=0.7, follow=0.9)[0], ("continue", None), "a closed topic below the open one is not a return")
+        self.eq(run(0.7, t2=0.7, follow=0.9)[0], ("continue", None), "a tie is not a return")
+        self.eq(run(0.9, follow=0.01)[0], ("new", None), "not a return and not a follow-up: new topic")
+        self.eq(run(0.0, recent=[])[0], ("continue", None), "no recent messages to compare with: stay on the topic")
+        limits = dict(return_threshold=0.5, continue_threshold=0.2)
+        self.eq(run(0.0, t1=0.50, **limits)[0], ("return", 1), "exactly return_threshold: return")
+        self.eq(run(0.0, t1=0.49, **limits)[0], ("new", None), "just below return_threshold: new")
+        self.eq(run(0.0, follow=0.20, **limits)[0], ("continue", None), "exactly continue_threshold: continue")
+        self.eq(run(0.0, follow=0.19, **limits)[0], ("new", None), "just below continue_threshold: new")
+        self.eq(LayaSegmenter().decide(None, closed, [], msg).action, "new", "no open topic: new (no Laya call needed)")
 
     def test_D5_LayaRouter_builds_one_question_per_topic(self):
         """LayaRouter asks one noul question per closed topic and returns their probabilities."""
         from unittest.mock import patch
         topics = [topic_with(1, "goa trip", ["likes beaches"]), topic_with(4, "quantum")]
         reset_shared_router()
-        mock = MockLayaRouter({"topic_1": {"noul": 0.9}, "topic_4": {"noul": 0.1}})
+        mock = MockLayaRouter({"topic_1": 0.9, "topic_4": 0.1})
         with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock):
             out = LayaRouter().score(topics, [Message("user", "before")], Message("user", "which beach"))
         self.eq(out, {1: 0.9, 4: 0.1}, "returns {topic_id: probability}")
@@ -1045,9 +1119,9 @@ class TestDeciders(PrismCase):
         pages = [PageBlock(seq=4, topic_id=1, data=[Message("user", "I like mango")], is_open=False),
                  PageBlock(seq=6, topic_id=1, data=[Message("assistant", "Noted")], is_open=False)]
         seen["reply"] = json.dumps(dict(label="Food", description="d", key_facts=["likes mango"], entities=["mango"]))
-        c = w.write(TopicCard(label="prev", key_facts=["old fact"]), pages)
+        c = w.write(TopicCard(label="prev", key_facts=["passport ZX-7781"]), pages)
         self.eq((c.label, c.key_facts, c.entities, c.covered_through), ("Food", ["likes mango"], ["mango"], 6), "card fields come from the JSON; covered_through is the max page seq")
-        self.check("old fact" in seen["prompt"] and "user: I like mango" in seen["prompt"] and "assistant: Noted" in seen["prompt"], "prompt contains the previous card and the new messages")
+        self.check("passport ZX-7781" in seen["prompt"] and "user: I like mango" in seen["prompt"] and "assistant: Noted" in seen["prompt"], "prompt contains the previous card and the new messages")
         self.check(seen["prompt"].startswith("You maintain an index card"), "prompt starts with the card-writing rules")
         self.eq(w.write(None, []).label, "Empty topic", "no pages and no card: default card, no LLM call")
         old = TopicCard(label="keep")
@@ -1056,7 +1130,10 @@ class TestDeciders(PrismCase):
         self.raises(json.JSONDecodeError, lambda: w.write(None, pages), "invalid JSON from the LLM raises JSONDecodeError")
         seen["reply"] = json.dumps(dict(label="x"))
         self.raises(KeyError, lambda: w.write(None, pages), "a reply missing fields raises KeyError")
-        self.raises(NotImplementedError, lambda: LLMCardWriter()._call_llm("p"), "the placeholder _call_llm raises NotImplementedError")
+        from unittest.mock import patch
+        with patch.dict(os.environ):
+            os.environ.pop("GEMINI_API_KEY", None)       # never let this test reach the real API
+            self.raises(NotImplementedError, lambda: LLMCardWriter()._call_llm("p"), "without an API key _call_llm raises NotImplementedError")
 
 
 # ══════════════════════════════════════════════════════════════════ L: Laya System-One layer
@@ -1101,58 +1178,40 @@ class TestLayaLayer(PrismCase):
         closed_card = TopicCard(label="Auth Bug", description="Token expiry", key_facts=["JWT 5m"])
         closed_t = Topic(id=2, card=closed_card, page_seqs=[1], is_open=False)
 
-        mock = MockLayaRouter({"segment": {"choice": "continue", "confidence": 0.9}})
+        mock = MockLayaRouter({"open": 0.9, "follow_up": 0.9})
+        recent = [Message("user", "old topic question"), Message("assistant", "old topic answer"),
+                  Message("user", "please refund me"), Message("assistant", "refund started")]
         with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock):
-            seg = LayaSegmenter()
-            decision = seg.decide(open_t, [closed_t], [], Message("user", "how is the refund going?"))
+            decision = LayaSegmenter().decide(open_t, [closed_t], recent, Message("user", "how is the refund going?"))
 
         self.eq(decision.action, "continue", "decide returns continue")
-        criteria = mock.calls[0]["questions"]["segment"]["criteria"]
-        self.check("Billing & Duplicate Charge" in criteria["continue"], "continue option has rich open card summary")
-        self.check("Auth Bug" in criteria["return:2"], "return:2 option has rich closed card summary")
-        self.check("Token expiry" in criteria["return:2"], "return:2 option contains closed card description")
+        asked = {q: v["instructions"] for q, v in mock.calls[0]["questions"].items()}
+        self.check("Billing & Duplicate Charge" in asked["open"], "the open topic's question has its card")
+        self.check("please refund me" in asked["open"] and "refund started" in asked["open"], "and its latest exchange")
+        self.check("old topic" not in asked["open"], "but not older messages, which may belong to another topic")
+        self.check("Auth Bug" in asked["topic_2"] and "Token expiry" in asked["topic_2"], "the closed topic's question has its card")
 
-    def test_L3_LayaSegmenter_multi_topic_decision_flow(self):
-        """LayaSegmenter handles continue, new, return, strict thresholds, and fallback rules."""
-        open_t = Topic(id=3, card=TopicCard(label="Kerala trip"), page_seqs=[2], is_open=True)
-        closed = [Topic(id=1, card=TopicCard(label="Billing"), page_seqs=[0], is_open=False),
-                  Topic(id=2, card=TopicCard(label="Auth"), page_seqs=[1], is_open=False)]
-        recent = [Message("user", "trip notes")]
-        new_msg = Message("user", "check invoice #4411")
-
-        def run(choice, confidence, probabilities=None):
-            reset_shared_router()
-            mock = MockLayaRouter({"segment": {
-                "choice": choice,
-                "confidence": confidence,
-                "probabilities": probabilities or {choice: confidence},
-            }})
-            from unittest.mock import patch
-            with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock):
-                return LayaSegmenter(min_confidence=0.6, return_threshold=0.8).decide(open_t, closed, recent, new_msg)
-
-        # 1. No open topic -> always new without calling model
-        self.eq(LayaSegmenter().decide(None, closed, recent, new_msg).action, "new", "no open topic -> new")
-
-        # 2. High confidence continue
-        d1 = run("continue", 0.92)
-        self.eq((d1.action, d1.topic_id), ("continue", None), "confident continue")
-
-        # 3. High confidence new
-        d2 = run("new", 0.88)
-        self.eq((d2.action, d2.topic_id), ("new", None), "confident new")
-
-        # 4. Confident return to topic 1
-        d3 = run("return:1", 0.91, {"return:1": 0.91, "continue": 0.05, "new": 0.04})
-        self.eq((d3.action, d3.topic_id), ("return", 1), "confident return to topic 1")
-
-        # 5. Return probability below return_threshold (0.75 < 0.8) -> safe new topic (strict merge)
-        d4 = run("return:1", 0.85, {"return:1": 0.75, "continue": 0.15, "new": 0.10})
-        self.eq(d4.action, "new", "return below return_threshold defaults to new")
-
-        # 6. Low overall confidence (0.4 < min_confidence 0.6) -> safe continue fallback
-        d5 = run("new", 0.40)
-        self.eq(d5.action, "continue", "low confidence defaults to safe continue")
+    def test_L3_Laya_scores_are_shared_within_a_turn(self):
+        """The router reuses the segmenter's answers for the same message, and never reuses them for another."""
+        from unittest.mock import patch
+        open_t = topic_with(3, "Kerala trip", open_=True)
+        closed = [topic_with(1, "Billing"), topic_with(2, "Auth")]
+        reset_shared_router()
+        mock = MockLayaRouter({"open": 0.1, "topic_1": 0.9, "topic_2": 0.2, "topic_3": 0.3})
+        with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock):
+            msg = Message("user", "check invoice #4411")
+            recent = [Message("user", "book the houseboat")]
+            self.eq(LayaSegmenter().decide(open_t, closed, recent, msg).topic_id, 1, "returns to topic 1")
+            self.eq(LayaRouter().score(closed, [], msg), {1: 0.9, 2: 0.2}, "the router gives the same scores")
+            self.eq(len(mock.calls), 1, "without asking Laya again")
+            LayaRouter().score([closed[1], open_t], [], msg)
+            self.eq(sorted(mock.calls[1]["questions"]), ["topic_3"], "a topic that just closed is the only new question")
+            closed[1].card = TopicCard(label="Auth, now fixed")
+            LayaRouter().score(closed, [], msg)
+            self.eq(sorted(mock.calls[2]["questions"]), ["topic_2"], "a rewritten card is asked about again")
+            mock.scores["topic_1"] = 0.0
+            self.eq(LayaRouter().score(closed, [], Message("user", "something else"))[1], 0.0, "a different message gets fresh scores")
+        reset_shared_router()
 
     def test_L4_LayaRouter_noul_topic_relevance_batching(self):
         """LayaRouter batches all closed topics into one predict call with noul questions."""
@@ -1164,9 +1223,9 @@ class TestLayaLayer(PrismCase):
         ]
         reset_shared_router()
         mock = MockLayaRouter({
-            "topic_1": {"noul": 0.89},
-            "topic_2": {"noul": 0.12},
-            "topic_3": {"noul": 0.04},
+            "topic_1": 0.89,
+            "topic_2": 0.12,
+            "topic_3": 0.04,
         })
         with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock):
             scores = LayaRouter().score(topics, [Message("user", "hello")], Message("user", "what about the refund on invoice 4411?"))
@@ -1189,27 +1248,18 @@ class TestLayaLayer(PrismCase):
         """ContextManager with LayaSegmenter and LayaRouter handles multi-turn transitions and page migration."""
         from unittest.mock import patch, MagicMock
 
-        call_count = {"seg": 0, "rt": 0}
+        def predict(state, questions, **kwargs):
+            """Scores depend on the words, so the test does not script the decisions."""
+            def score(text):
+                about = "billing" if "invoice" in text else "auth" if "auth" in text else ""
+                message = state["new_message"] if isinstance(state, dict) else state
+                asked = "billing" if "refund" in message or "invoice" in message else "auth"
+                return 0.9 if about == asked else 0.02
+            return {"answers": {q: noul(score(state["current_conversation"] if q == "follow_up" else v["instructions"])) for q, v in questions.items()}, "routing": {"model": "english"}}
 
-        def _mock_predict(state, questions, **kwargs):
-            if "segment" in questions:
-                call_count["seg"] += 1
-                if call_count["seg"] == 1:
-                    return {"answers": {"segment": {"choice": "continue", "confidence": 0.92, "probabilities": {"continue": 0.92}}}, "routing": {"model": "english"}}
-                elif call_count["seg"] == 2:
-                    return {"answers": {"segment": {"choice": "new", "confidence": 0.90, "probabilities": {"new": 0.90}}}, "routing": {"model": "english"}}
-                else:
-                    return {"answers": {"segment": {"choice": "return:1", "confidence": 0.94, "probabilities": {"return:1": 0.94}}}, "routing": {"model": "english"}}
-            else:
-                call_count["rt"] += 1
-                answers = {}
-                t1_score = 0.95 if call_count["rt"] >= 2 else 0.05
-                for qid in questions:
-                    answers[qid] = {"noul": t1_score if qid == "topic_1" else 0.05}
-                return {"answers": answers, "routing": {"model": "english"}}
-
+        reset_shared_router()
         mock_router = MagicMock()
-        mock_router.predict = _mock_predict
+        mock_router.predict = predict
 
         with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock_router):
             h = self.mk(max_tokens=120, high=0.5, low=0.3, protect_recent_pages=1,
@@ -1232,7 +1282,7 @@ class TestLayaLayer(PrismCase):
 
             # Turn 4: Return to billing topic -> page 0 restored to L1
             h.turn(tok(10, "Did the refund for invoice #4411 process?"), tok(10, "Yes refund completed"))
-            self.eq(h.mgr.open_topic_id, 1, "turn 4: Topic 1 reopened via return:1")
+            self.eq(h.mgr.open_topic_id, 1, "turn 4: Topic 1 reopened")
             self.eq(h.mgr.page_table.where(0), "L1", "turn 4: page 0 was brought back into L1 from L2")
 
 
@@ -1252,10 +1302,13 @@ class TestEndToEnd(PrismCase):
             ("Can Kubernetes scale Docker containers automatically", "Yes, with autoscaling."),
             ("What is the GDP of India and its growth rate", "About 3.7 trillion dollars."),
         ]
-        prompts = [h.turn(u, r) for u, r in script]
+        prompts, peaks = [], []
+        for u, r in script:
+            prompts.append(h.turn(u, r))
+            peaks.append(max(h.last["mid"]["used"], h.last["after"]["used"]))
 
         # --- Structural checks (manager-level; independent of keyword decisions) ---
-        self.check(max(x["after"]["used"] for x in [h.last]) <= 130, "L1 never exceeded its maximum")
+        self.check(len(peaks) == 6 and max(peaks) <= 130, f"L1 never exceeded its maximum on any turn (peaks {peaks})")
 
         # --- Heuristic-dependent checks (keyword-decider-level) ---
         # These rely on KeywordSegmenter correctly detecting topic transitions.
@@ -1269,9 +1322,9 @@ class TestEndToEnd(PrismCase):
         self.check("Docker packages apps. Kubernetes schedules containers." in contents(prompts[4]),
                    "[heuristic] turn 5 (back to Docker): the old Docker answer is in the prompt again")
 
-    def test_E2_random_conversations_never_break_the_invariants(self):
+    def fuzz(self, make_l3=lambda: None):
         """Fuzz: random topics, returns, scores and message sizes over 8 seeds x 120 turns. Invariants must hold after every step."""
-        total_turns = errors = 0
+        total_turns = errors = lost_replies = selected_pages = 0
         for seed in range(8):
             rng = random.Random(seed)
 
@@ -1291,7 +1344,7 @@ class TestEndToEnd(PrismCase):
                     return {t.id: rng.choice([0.0, 0.2, 0.49, 0.5, 0.9]) for t in topics}
             h = self.mk(max_tokens=rng.choice([120, 160, 240]), high=0.8, low=0.5, seg=RandSeg(), rt=RandRouter(),
                         protect_recent_pages=rng.choice([0, 1, 2]), max_page_tokens=rng.choice([30, 60, 400]),
-                        reply_reserve=rng.choice([0, 0, 20]), quiet=True, label=f"seed {seed}")
+                        reply_reserve=rng.choice([0, 0, 20]), l3=make_l3(), quiet=True, label=f"seed {seed}")
             bad = None
             for i in range(120):
                 total_turns += 1
@@ -1302,6 +1355,15 @@ class TestEndToEnd(PrismCase):
                     v = invariants(h.mgr)
                     if v and not bad:
                         bad = (i, "after an L1FullError: " + v[0])
+                    if h.last["prompt"]:             # prepare_context worked, so record_reply raised
+                        lost_replies += 1
+                    elif structure(h.last["before"]) != structure(h.last["after"]) and not bad:
+                        bad = (i, "prepare_context raised L1FullError but left a half-applied turn")
+                if h.mgr.l3 is not None:
+                    selected_pages += len(h.mgr._last_needed)
+                    broken = [e for e in h.last["ev_p"] + h.last["ev_r"] if e.startswith("L3 ")]
+                    if broken and not bad:
+                        bad = (i, broken[0])
                 turn_fails = [f for f in h.case._fails if f.startswith("turn ")]
                 if turn_fails and not bad:
                     bad = (i, turn_fails[-1])
@@ -1312,7 +1374,22 @@ class TestEndToEnd(PrismCase):
                 REPORT.turn(dict(label=f"seed {seed} failing state", n=bad[0], user="(random)", reply=None, role="",
                                  ev_p=[], ev_r=[], mid=h.last["mid"], after=h.last["after"], viol=[bad[1]], error=None, prompt=[]))
             h.case._fails[:] = [f for f in h.case._fails if not f.startswith("turn ")]
-        self.note(f"{total_turns} random turns; {errors} of them raised L1FullError (allowed, but see T3/T6: a raised error must not lose the reply or half-apply a turn).")
+        self.eq(lost_replies, 0, "no reply was lost")
+        self.note(f"{total_turns} random turns, {selected_pages} pages selected by L3; {errors} user messages were refused because they cannot fit beside the open and recent pages. Each refusal left the state unchanged.")
+
+
+    def test_E2_random_conversations_never_break_the_invariants(self):
+        """Fuzz: random topics, returns, scores and message sizes over 8 seeds x 120 turns. Invariants must hold after every step."""
+        self.fuzz()
+
+    def test_E3_random_conversations_with_L3(self):
+        """The same random conversations with L3 search switched on."""
+        from prism import L3
+
+        def embedder(texts):
+            # the random messages differ mainly by their tag (u17, r17), so compare those
+            return [[0.05] + [1.0 if f"{i}" in t[:18] else 0.0 for i in range(10)] for t in texts]
+        self.fuzz(lambda: L3(embedder=embedder))
 
 
 # ══════════════════════════════════════════════════════════════════ runner

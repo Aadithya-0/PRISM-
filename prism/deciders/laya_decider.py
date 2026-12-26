@@ -1,7 +1,7 @@
 """Laya-based deciders for fast System One decisions (convaiinnovations/laya).
 
-Drop-in replacements for JevSegmenter and JevRouter. Uses the Laya SDK's
-Router for non-autoregressive, calibrated-probability decisions in ~33 ms.
+Both deciders use one yes/no probability per topic. On a CPU this takes roughly a
+second per topic for each message; a GPU is much faster.
 
 Install:  pip install laya
 Docs:     https://nandhakishorm.github.io/laya/
@@ -16,6 +16,8 @@ from ..models import Message, Topic, TopicCard
 from .interfaces import SegmentDecision
 
 logger = logging.getLogger(__name__)
+
+MAX_EXCHANGE_CHARS = 400     # per message, when describing the open topic
 
 # Ensure Hugging Face Hub uses cached checkpoints offline without re-checking commits
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
@@ -52,7 +54,8 @@ _get_laya_router = get_shared_router
 
 def reset_shared_router() -> None:
     """Tear down the shared router (useful in tests)."""
-    global _laya_router
+    global _laya_router, _score_cache
+    _score_cache = (None, {})
     if _laya_router is not None:
         try:
             _laya_router.unload()
@@ -88,33 +91,86 @@ def format_topic_card(card: TopicCard) -> str:
     return " | ".join(parts)
 
 
-def _conversation_text(recent: list[Message], new_msg: Message) -> str:
-    """Build a single text state from recent messages + the new user message."""
-    lines = [f"{m.role}: {m.content}" for m in recent]
-    lines.append(f"NEWEST user message: {new_msg.content}")
-    return "\n".join(lines)
+def _latest_exchange(recent: list[Message]) -> list[Message]:
+    """The last user message and what followed it. Older messages in the window are left
+    out, because they may belong to the previous topic."""
+    start = max((i for i, m in enumerate(recent) if m.role == "user"), default=0)
+    return [Message(m.role, m.content[:MAX_EXCHANGE_CHARS]) for m in recent[start:]]
+
+
+def _open_topic_text(topic: Topic, recent: list[Message]) -> str:
+    """Describe the open topic: its card plus its latest exchange.
+
+    The card alone is not enough, because it is only a placeholder until the topic closes.
+    """
+    latest = [m.content for m in _latest_exchange(recent)]
+    card = format_topic_card(topic.card)
+    if latest and latest[0].startswith(card):
+        return " | ".join(latest)          # new topic: the placeholder label is this very message
+    return " | ".join([card, *latest])
+
+
+# Scores for the newest message only: (model, message) and {topic text: probability}.
+_score_cache: tuple[Any, dict[str, float]] = (None, {})
+
+
+def _topic_scores(
+    texts: dict[str, str], new_msg: Message, model: str | None, router_kwargs: dict
+) -> dict[str, float]:
+    """Ask Laya how likely the new message is to need each topic. {question id: probability}.
+
+    All topics go in one predict() call. The segmenter and the router ask about the same
+    topics in the same turn, so answers are remembered until the message changes.
+    Laya sees only the new message: on the labelled messages in tests/laya_eval.py, adding
+    the recent conversation made it favour the open topic whatever the user said.
+    """
+    global _score_cache
+    key = (model, new_msg.content)
+    if _score_cache[0] != key:
+        _score_cache = (key, {})
+    known = _score_cache[1]
+    missing = {qid: text for qid, text in texts.items() if text not in known}
+    if missing:
+        questions = {
+            qid: {
+                "type": "noul",
+                "instructions": f"The newest user message needs information from this earlier topic: {text}",
+            }
+            for qid, text in missing.items()
+        }
+        predict_kwargs = {"model": model} if model is not None else {}
+        router_inst = _get_laya_router(**router_kwargs)
+        answers = router_inst.predict(f"user: {new_msg.content}", questions, **predict_kwargs)["answers"]
+        for qid, text in missing.items():
+            known[text] = answers[qid]["noul"]
+    return {qid: known[text] for qid, text in texts.items()}
 
 
 # ---------------------------------------------------------------------------
-# LayaSegmenter  (replaces JevSegmenter)
+# LayaSegmenter
 # ---------------------------------------------------------------------------
 
 class LayaSegmenter:
-    """Segment using one Laya `choice` question:
-    'continue current topic / start new / return to an earlier topic.'
+    """Decide continue / return / new from yes/no probabilities.
 
-    The Laya SDK answers all questions in a single forward pass (~33 ms on GPU).
+    1. The best closed topic reaches return_threshold and beats the open topic: return to it.
+    2. The message looks like a follow-up (continue_threshold): continue.
+    3. Otherwise: new topic.
+
+    Step 2 is a second, smaller question, asked only when step 1 does not decide.
+
+    The default thresholds were chosen on the "tune" messages in tests/laya_eval.py.
     """
 
     def __init__(
         self,
-        min_confidence: float = 0.6,
-        return_threshold: float = 0.8,
+        return_threshold: float = 0.4,
+        continue_threshold: float = 0.06,
         model: str | None = None,
         router_kwargs: dict | None = None,
     ):
-        self.min_confidence = min_confidence
         self.return_threshold = return_threshold
+        self.continue_threshold = continue_threshold
         self.model = model                         # e.g. "english", "multilingual"
         self._router_kwargs = router_kwargs or {}
 
@@ -130,60 +186,47 @@ class LayaSegmenter:
         if open_topic is None:
             return SegmentDecision("new")
 
-        # Build the choice criteria: continue / new / return:<id>
-        criteria: dict[str, str] = {
-            "continue": f"Continues the current topic: {format_topic_card(open_topic.card)}",
-            "new": "Starts a completely new topic",
+        texts = {"open": _open_topic_text(open_topic, recent)}
+        texts.update({f"topic_{t.id}": format_topic_card(t.card) for t in closed_topics})
+        scores = _topic_scores(texts, new_msg, self.model, self._router_kwargs)
+
+        open_score = scores["open"]
+        best = max(closed_topics, key=lambda t: scores[f"topic_{t.id}"], default=None)
+        best_score = scores[f"topic_{best.id}"] if best is not None else 0.0
+
+        if best is not None and best_score >= self.return_threshold and best_score > open_score:
+            return SegmentDecision("return", best.id, best_score)
+        follow_up = self._follow_up_score(recent, new_msg)
+        if follow_up >= self.continue_threshold:
+            return SegmentDecision("continue", confidence=follow_up)
+        return SegmentDecision("new", confidence=1.0 - follow_up)
+
+    def _follow_up_score(self, recent: list[Message], new_msg: Message) -> float:
+        """How likely the new message is to follow on from the open topic's latest exchange."""
+        latest = _latest_exchange(recent)
+        if not latest:
+            return 1.0                             # nothing to compare with: stay on the topic
+        state = {
+            "current_conversation": "\n".join(f"{m.role}: {m.content}" for m in latest),
+            "new_message": new_msg.content,
         }
-        for t in closed_topics:
-            criteria[f"return:{t.id}"] = f"Returns to an earlier topic: {format_topic_card(t.card)}"
-
-        questions = {
-            "segment": {
-                "type": "choice",
-                "instructions": "Which best describes the newest user message?",
-                "criteria": criteria,
-            }
-        }
-
-        state = _conversation_text(recent, new_msg)
-        router_inst = _get_laya_router(**self._router_kwargs)
-
-        predict_kwargs: dict[str, Any] = {}
-        if self.model is not None:
-            predict_kwargs["model"] = self.model
-
-        result = router_inst.predict(state, questions, **predict_kwargs)
-        seg = result["answers"]["segment"]
-
-        choice = seg["choice"]
-        # Laya returns probabilities per option under the key "probabilities"
-        probabilities: dict[str, float] = seg.get("probabilities", {})
-        confidence = seg.get("confidence", probabilities.get(choice, 0.0))
-
-        if confidence < self.min_confidence:
-            return SegmentDecision("continue", confidence=confidence)
-
-        if choice.startswith("return:"):
-            p = probabilities.get(choice, 0.0)
-            if p < self.return_threshold:
-                return SegmentDecision("new", confidence=p)
-            topic_id = int(choice.split(":")[1])
-            return SegmentDecision("return", topic_id, p)
-
-        return SegmentDecision(choice, confidence=confidence)
+        question = {"follow_up": {
+            "type": "noul",
+            "instructions": "The new message is a follow-up to the current conversation.",
+        }}
+        predict_kwargs = {"model": self.model} if self.model is not None else {}
+        result = _get_laya_router(**self._router_kwargs).predict(state, question, **predict_kwargs)
+        return result["answers"]["follow_up"]["noul"]
 
 
 # ---------------------------------------------------------------------------
-# LayaRouter  (replaces JevRouter)
+# LayaRouter
 # ---------------------------------------------------------------------------
 
 class LayaRouter:
-    """Score each closed topic with a Laya `noul` question:
-    'Does the newest message need information from this topic?'
+    """Score each closed topic: how likely is the newest message to need it?
 
-    All topics are batched into one predict() call — answered in a single
-    forward pass regardless of count.
+    Use needed_threshold=0.4 on ContextManager with this router (see tests/laya_eval.py).
     """
 
     def __init__(
@@ -204,33 +247,9 @@ class LayaRouter:
     ) -> dict[int, float]:
         if not topics:
             return {}
-
-        # Build one noul question per topic — all answered in one forward pass
-        questions = {
-            f"topic_{t.id}": {
-                "type": "noul",
-                "instructions": (
-                    "The newest user message needs information from this earlier "
-                    f"topic: {format_topic_card(t.card)}"
-                ),
-            }
-            for t in topics
-        }
-
-        state = _conversation_text(recent, new_msg)
-        router_inst = _get_laya_router(**self._router_kwargs)
-
-        predict_kwargs: dict[str, Any] = {}
-        if self.model is not None:
-            predict_kwargs["model"] = self.model
-
-        result = router_inst.predict(state, questions, **predict_kwargs)
-        answers = result["answers"]
-
-        return {
-            t.id: answers[f"topic_{t.id}"]["noul"]
-            for t in topics
-        }
+        texts = {f"topic_{t.id}": format_topic_card(t.card) for t in topics}
+        scores = _topic_scores(texts, new_msg, self.model, self._router_kwargs)
+        return {t.id: scores[f"topic_{t.id}"] for t in topics}
 
 
 __all__ = [

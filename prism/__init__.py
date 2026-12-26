@@ -19,7 +19,7 @@ from .deciders import (
 )
 from .models import Message, PageBlock, Topic, TopicCard, estimate_tokens
 from .deciders.rag import ChunkResult, L4Config, LocalRAG
-from .storage import L4, L4StorageError
+from .storage import L3, L3Error, L4, L4StorageError
 from .storage import (
     L1,
     L1FullError,
@@ -62,6 +62,8 @@ __all__ = [
     "ChunkResult",
     "L4Config",
     "LocalRAG",
+    "L3",
+    "L3Error",
     "L4",
     "L4StorageError",
 ]

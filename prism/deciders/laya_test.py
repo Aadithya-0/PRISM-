@@ -1,7 +1,7 @@
 """Laya integration tests for PRISM deciders.
 
 Validates that LayaSegmenter and LayaRouter are correct drop-in replacements
-for the Jev-based deciders — both against mock responses (fast, offline) and
+for the keyword deciders — both against mock responses (fast, offline) and
 optionally against the real Laya SDK (when ``laya`` is installed).
 
 Run from the project root:
@@ -35,7 +35,7 @@ from prism.deciders.interfaces import SegmentDecision
 from prism.deciders.laya_decider import (
     LayaRouter,
     LayaSegmenter,
-    _conversation_text,
+    _open_topic_text,
     _get_laya_router,
     format_topic_card,
     get_shared_router,
@@ -60,28 +60,10 @@ def _topic(tid: int, label: str, desc: str = "", closed: bool = False) -> Topic:
     )
 
 
-def _mock_laya_predict_choice(
-    choice: str,
-    probabilities: dict[str, float] | None = None,
-    confidence: float = 0.95,
-):
-    """Return a function that mimics laya.Router.predict for a choice question."""
-    if probabilities is None:
-        probabilities = {choice: confidence}
-
-    def _predict(state, questions, **kwargs):
-        return {
-            "answers": {
-                "segment": {
-                    "choice": choice,
-                    "probabilities": probabilities,
-                    "confidence": confidence,
-                }
-            },
-            "routing": {"model": "english", "repo": "convaiinnovations/laya"},
-        }
-
-    return _predict
+def _noul(p: float) -> dict[str, Any]:
+    """One yes/no answer in the exact shape the real Laya model returns."""
+    return {"type": "noul", "noul": p, "confidence": max(p, 1 - p),
+            "answer_confidence": max(p, 1 - p), "action": {"act_probability": 1.0}}
 
 
 def _mock_laya_predict_noul(scores: dict[str, float]):
@@ -90,7 +72,7 @@ def _mock_laya_predict_noul(scores: dict[str, float]):
     def _predict(state, questions, **kwargs):
         answers = {}
         for qid in questions:
-            answers[qid] = {"noul": scores.get(qid, 0.0)}
+            answers[qid] = _noul(scores.get(qid, 0.0))
         return {
             "answers": answers,
             "routing": {"model": "english", "repo": "convaiinnovations/laya"},
@@ -102,20 +84,24 @@ def _mock_laya_predict_noul(scores: dict[str, float]):
 # ═══════════════════════════════════════════════════════════════════ mock tests
 
 
-class TestConversationText(unittest.TestCase):
-    """_conversation_text builds the state string correctly."""
+class TestOpenTopicText(unittest.TestCase):
+    """_open_topic_text describes the open topic by its card and latest exchange."""
 
-    def test_simple(self):
-        recent = [Message("user", "hello"), Message("assistant", "hi")]
-        new = Message("user", "help me")
-        text = _conversation_text(recent, new)
-        self.assertIn("user: hello", text)
-        self.assertIn("assistant: hi", text)
-        self.assertIn("NEWEST user message: help me", text)
+    def test_uses_only_the_latest_exchange(self):
+        recent = [Message("user", "old question"), Message("assistant", "old answer"),
+                  Message("user", "hello"), Message("assistant", "hi"), Message("tool", "result")]
+        self.assertEqual(_open_topic_text(_topic(1, "Greeting"), recent), "Greeting | hello | hi | result")
+
+    def test_placeholder_label_is_not_repeated(self):
+        first = "Help me plan a trip to Kerala"
+        self.assertEqual(_open_topic_text(_topic(1, first[:20]), [Message("user", first)]), first)
 
     def test_empty_recent(self):
-        text = _conversation_text([], Message("user", "first"))
-        self.assertEqual(text, "NEWEST user message: first")
+        self.assertEqual(_open_topic_text(_topic(1, "Greeting"), []), "Greeting")
+
+    def test_long_messages_are_cut(self):
+        text = _open_topic_text(_topic(1, "T"), [Message("user", "x" * 5000)])
+        self.assertLess(len(text), 500)
 
 
 class TestLayaSegmenterMocked(unittest.TestCase):
@@ -127,123 +113,30 @@ class TestLayaSegmenterMocked(unittest.TestCase):
     def tearDown(self):
         reset_shared_router()
 
-    def _run(self, mock_predict, open_topic=None, closed=None, recent=None, msg_text="test"):
-        """Helper: patch the shared router, run decide(), return the result."""
-        closed = closed or []
-        recent = recent or []
-
+    def _run(self, scores, closed=(), open_topic=True):
+        recent = [Message("user", "earlier question"), Message("assistant", "earlier answer")]
         mock_router = MagicMock()
-        mock_router.predict = mock_predict
-
+        mock_router.predict = _mock_laya_predict_noul(scores)
         with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock_router):
-            seg = LayaSegmenter(min_confidence=0.6, return_threshold=0.8)
-            return seg.decide(open_topic, closed, recent, Message("user", msg_text))
-
-    # -- no open topic → always "new" (no SDK call needed) -------------------
+            return LayaSegmenter(return_threshold=0.5, continue_threshold=0.2).decide(
+                _topic(1, "Current") if open_topic else None, list(closed), recent, Message("user", "test"))
 
     def test_no_open_topic_returns_new(self):
-        result = self._run(None, open_topic=None)
+        self.assertEqual(self._run({}, open_topic=False).action, "new")
+
+    def test_continue(self):
+        result = self._run({"open": 0.1, "follow_up": 0.7})
+        self.assertEqual((result.action, result.confidence), ("continue", 0.7))
+
+    def test_new_when_nothing_matches(self):
+        result = self._run({"open": 0.1, "topic_2": 0.4, "follow_up": 0.1}, [_topic(2, "Old", closed=True)])
         self.assertEqual(result.action, "new")
+        self.assertAlmostEqual(result.confidence, 0.9)
 
-    # -- choice: continue ----------------------------------------------------
-
-    def test_continue_high_confidence(self):
-        topic = _topic(1, "Billing issues")
-        result = self._run(
-            _mock_laya_predict_choice("continue", confidence=0.9),
-            open_topic=topic,
-        )
-        self.assertEqual(result.action, "continue")
-        self.assertGreaterEqual(result.confidence, 0.6)
-
-    def test_continue_low_confidence_falls_back(self):
-        """If confidence < min_confidence, default to 'continue' (safest)."""
-        topic = _topic(1, "Billing")
-        result = self._run(
-            _mock_laya_predict_choice("new", confidence=0.3),
-            open_topic=topic,
-        )
-        # Low confidence → safe fallback to "continue"
-        self.assertEqual(result.action, "continue")
-        self.assertAlmostEqual(result.confidence, 0.3)
-
-    # -- choice: new ---------------------------------------------------------
-
-    def test_new_topic_detected(self):
-        topic = _topic(1, "Billing")
-        result = self._run(
-            _mock_laya_predict_choice("new", confidence=0.85),
-            open_topic=topic,
-        )
-        self.assertEqual(result.action, "new")
-
-    # -- choice: return ------------------------------------------------------
-
-    def test_return_high_probability(self):
-        open_t = _topic(1, "Current topic")
-        closed_t = _topic(2, "Old billing topic", closed=True)
-        result = self._run(
-            _mock_laya_predict_choice(
-                "return:2",
-                probabilities={"return:2": 0.9, "continue": 0.05, "new": 0.05},
-                confidence=0.9,
-            ),
-            open_topic=open_t,
-            closed=[closed_t],
-        )
-        self.assertEqual(result.action, "return")
-        self.assertEqual(result.topic_id, 2)
-        self.assertGreaterEqual(result.confidence, 0.8)
-
-    def test_return_below_threshold_becomes_new(self):
-        """Return probability below return_threshold → fall back to 'new'."""
-        open_t = _topic(1, "Current")
-        closed_t = _topic(3, "Old debugging", closed=True)
-        result = self._run(
-            _mock_laya_predict_choice(
-                "return:3",
-                probabilities={"return:3": 0.65, "continue": 0.2, "new": 0.15},
-                confidence=0.75,
-            ),
-            open_topic=open_t,
-            closed=[closed_t],
-        )
-        self.assertEqual(result.action, "new")
-
-    # -- criteria shape: all closed topics are represented -------------------
-
-    def test_criteria_includes_all_closed_topics(self):
-        """The choice question must include continue + new + one key per closed topic."""
-        open_t = _topic(1, "Open topic")
-        closed = [_topic(i, f"Topic {i}", closed=True) for i in range(2, 6)]
-        captured_questions: list[dict] = []
-
-        def _capture_predict(state, questions, **kw):
-            captured_questions.append(questions)
-            return {
-                "answers": {
-                    "segment": {
-                        "choice": "continue",
-                        "probabilities": {"continue": 0.9},
-                        "confidence": 0.9,
-                    }
-                },
-                "routing": {"model": "english"},
-            }
-
-        mock_router = MagicMock()
-        mock_router.predict = _capture_predict
-
-        with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock_router):
-            seg = LayaSegmenter()
-            seg.decide(open_t, closed, [], Message("user", "test"))
-
-        self.assertEqual(len(captured_questions), 1)
-        criteria = captured_questions[0]["segment"]["criteria"]
-        self.assertIn("continue", criteria)
-        self.assertIn("new", criteria)
-        for t in closed:
-            self.assertIn(f"return:{t.id}", criteria)
+    def test_return_to_best_closed_topic(self):
+        closed = [_topic(i, f"Old {i}", closed=True) for i in (2, 3, 4)]
+        result = self._run({"open": 0.1, "topic_2": 0.6, "topic_3": 0.9, "topic_4": 0.7}, closed)
+        self.assertEqual((result.action, result.topic_id, result.confidence), ("return", 3, 0.9))
 
 
 class TestLayaRouterMocked(unittest.TestCase):
@@ -298,7 +191,7 @@ class TestLayaRouterMocked(unittest.TestCase):
         def _counting_predict(state, questions, **kw):
             nonlocal call_count
             call_count += 1
-            answers = {qid: {"noul": 0.5} for qid in questions}
+            answers = {qid: _noul(0.5) for qid in questions}
             return {"answers": answers, "routing": {"model": "english"}}
 
         mock_router = MagicMock()
@@ -317,7 +210,7 @@ class TestLayaRouterMocked(unittest.TestCase):
 
         def _capture(state, questions, **kw):
             captured.append(questions)
-            return {"answers": {"topic_10": {"noul": 0.5}}, "routing": {"model": "english"}}
+            return {"answers": {"topic_10": _noul(0.5)}, "routing": {"model": "english"}}
 
         mock_router = MagicMock()
         mock_router.predict = _capture
@@ -391,141 +284,38 @@ class TestLayaContextManagerIntegration(unittest.TestCase):
             protect_recent_pages=1,
         )
 
-    def test_three_turn_conversation(self):
-        """Simulate: billing question → same topic follow-up → new topic (debugging)."""
-        # Mock: turn 1 has no open topic so segmenter returns "new" without calling Laya.
-        # Turn 2 should "continue". Turn 3 should "new".
-        call_index = {"n": 0}
-
-        def _seg_predict(state, questions, **kw):
-            call_index["n"] += 1
-            if call_index["n"] == 1:
-                # Turn 2: continue the billing topic
-                return {
-                    "answers": {"segment": {
-                        "choice": "continue",
-                        "probabilities": {"continue": 0.92, "new": 0.08},
-                        "confidence": 0.92,
-                    }},
-                    "routing": {"model": "english"},
-                }
-            else:
-                # Turn 3: new topic
-                return {
-                    "answers": {"segment": {
-                        "choice": "new",
-                        "probabilities": {"continue": 0.1, "new": 0.9},
-                        "confidence": 0.9,
-                    }},
-                    "routing": {"model": "english"},
-                }
-
-        def _route_predict(state, questions, **kw):
-            answers = {qid: {"noul": 0.1} for qid in questions}
-            return {"answers": answers, "routing": {"model": "english"}}
-
-        seg_mock = MagicMock()
-        seg_mock.predict = _seg_predict
-        route_mock = MagicMock()
-        route_mock.predict = _route_predict
-
-        with patch("prism.deciders.laya_decider._get_laya_router") as get_router:
-            # Both segmenter and router will call _get_laya_router → return the mock.
-            # We track via the questions dict which mock to dispatch to.
-            def _smart_router(**kw):
-                smart = MagicMock()
-
-                def _dispatch(state, questions, **kwargs):
-                    if "segment" in questions:
-                        return _seg_predict(state, questions, **kwargs)
-                    else:
-                        return _route_predict(state, questions, **kwargs)
-
-                smart.predict = _dispatch
-                return smart
-
-            get_router.side_effect = _smart_router
-
-            seg = LayaSegmenter(min_confidence=0.6, return_threshold=0.8)
-            rtr = LayaRouter()
-            mgr = self._build_manager(seg, rtr)
-
-            # Turn 1: billing question (no open topic → auto "new")
-            msgs = mgr.prepare_context("I was charged twice for March. Please refund.")
-            self.assertIsNotNone(mgr.open_topic_id)
-            mgr.record_reply("Let me look into that refund for you.")
-
-            # Turn 2: follow-up on same topic
-            msgs = mgr.prepare_context("It's invoice #4411, billed on March 3rd.")
-            mgr.record_reply("Found invoice #4411. Processing the refund now.")
-
-            # Turn 3: completely new topic
-            msgs = mgr.prepare_context("Help me debug the login bug in auth.py.")
-            mgr.record_reply("Let's check the token expiry in auth.py.")
-
-            # Verify we have multiple topics now
-            all_topics = mgr.topics.all()
-            self.assertGreaterEqual(len(all_topics), 2)
-
-    def test_return_to_old_topic(self):
-        """After closing a topic, Laya can route back to it."""
-        seg_call = {"n": 0}
+    def test_conversation_with_topic_switch_and_return(self):
+        """billing -> follow-up -> login bug -> trip -> back to billing."""
+        # Which subject each message is about; a topic scores high only for its own subject.
+        subject = {"charged": "charged", "invoice": "charged", "login": "login", "Kerala": "Kerala", "refund": "charged"}
 
         def _predict(state, questions, **kw):
-            if "segment" in questions:
-                seg_call["n"] += 1
-                if seg_call["n"] <= 2:
-                    # Turn 2 and 3: start new topics
-                    return {
-                        "answers": {"segment": {
-                            "choice": "new",
-                            "probabilities": {"new": 0.9},
-                            "confidence": 0.9,
-                        }},
-                        "routing": {"model": "english"},
-                    }
-                else:
-                    # Turn 4: return to topic 1 (billing, created on turn 1)
-                    # TopicTable._next_id starts at 1, so first topic = id 1
-                    return {
-                        "answers": {"segment": {
-                            "choice": "return:1",
-                            "probabilities": {"return:1": 0.92, "continue": 0.05, "new": 0.03},
-                            "confidence": 0.92,
-                        }},
-                        "routing": {"model": "english"},
-                    }
-            else:
-                # Router noul questions: low scores so no L2->L1 churn
-                answers = {qid: {"noul": 0.1} for qid in questions}
-                return {"answers": answers, "routing": {"model": "english"}}
+            message = state["new_message"] if isinstance(state, dict) else state
+            asked = next(v for k, v in subject.items() if k in message)
+
+            def score(qid, question):
+                text = state["current_conversation"] if qid == "follow_up" else question["instructions"]
+                return _noul(0.9 if asked in text else 0.02)
+            return {"answers": {q: score(q, v) for q, v in questions.items()},
+                    "routing": {"model": "english"}}
 
         mock_router = MagicMock()
         mock_router.predict = _predict
-
+        open_ids = []
         with patch("prism.deciders.laya_decider._get_laya_router", return_value=mock_router):
-            seg = LayaSegmenter(min_confidence=0.6, return_threshold=0.8)
-            rtr = LayaRouter()
-            mgr = self._build_manager(seg, rtr)
-
-            # Turn 1: billing (topic 1, auto new — no segmenter call)
-            mgr.prepare_context("Refund my March charge.")
-            mgr.record_reply("Looking into it.")
-
-            # Turn 2: new topic (segmenter call #1 -> "new", creates topic 2)
-            mgr.prepare_context("Debug the login bug in auth.py.")
-            mgr.record_reply("Checking auth.py now.")
-
-            # Turn 3: yet another new topic (segmenter call #2 -> "new", creates topic 3)
-            mgr.prepare_context("Plan a trip to Kerala.")
-            mgr.record_reply("December is great for Kerala backwaters.")
-
-            # Turn 4: return to billing (segmenter call #3 -> "return:1")
-            mgr.prepare_context("Actually, what happened with my refund?")
-            mgr.record_reply("The refund for invoice #4411 was processed.")
-
-            # The open topic should be topic 1 again (billing)
-            self.assertEqual(mgr.open_topic_id, 1)
+            mgr = self._build_manager(LayaSegmenter(), LayaRouter())
+            for user, reply in [
+                ("I was charged twice for March.", "Let me look into that."),
+                ("It's invoice #4411.", "You were charged twice, yes."),
+                ("Help me debug the login bug in auth.py.", "Let's check the token expiry."),
+                ("Plan a trip to Kerala.", "December is great for Kerala."),
+                ("Did my refund go through?", "Yes, it was processed."),
+            ]:
+                mgr.prepare_context(user)
+                mgr.record_reply(reply)
+                open_ids.append(mgr.open_topic_id)
+        self.assertEqual(open_ids, [1, 1, 2, 3, 1])
+        self.assertEqual(len(mgr.topics.all()), 3)
 
 
 # ═══════════════════════════════════════════════════════════════════ model kwarg forwarding
@@ -546,11 +336,7 @@ class TestModelSelection(unittest.TestCase):
         def _capture(state, questions, **kw):
             captured_kwargs.append(kw)
             return {
-                "answers": {"segment": {
-                    "choice": "continue",
-                    "probabilities": {"continue": 0.9},
-                    "confidence": 0.9,
-                }},
+                "answers": {q: _noul(0.9) for q in questions},
                 "routing": {"model": "multilingual"},
             }
 
@@ -562,19 +348,18 @@ class TestModelSelection(unittest.TestCase):
             seg.decide(
                 _topic(1, "Test"),
                 [],
-                [],
+                [Message("user", "hola")],
                 Message("user", "prueba de texto en español"),
             )
 
-        self.assertEqual(len(captured_kwargs), 1)
-        self.assertEqual(captured_kwargs[0].get("model"), "multilingual")
+        self.assertEqual([kw.get("model") for kw in captured_kwargs], ["multilingual"] * 2)
 
     def test_router_forwards_model(self):
         captured_kwargs: list[dict] = []
 
         def _capture(state, questions, **kw):
             captured_kwargs.append(kw)
-            answers = {qid: {"noul": 0.5} for qid in questions}
+            answers = {qid: _noul(0.5) for qid in questions}
             return {"answers": answers, "routing": {"model": "multilingual"}}
 
         mock_router = MagicMock()
@@ -610,14 +395,10 @@ class TestEdgeCases(unittest.TestCase):
         closed = [_topic(i, f"Old topic {i}", closed=True) for i in range(1, 35)]
 
         def _predict(state, questions, **kw):
-            return {
-                "answers": {"segment": {
-                    "choice": "continue",
-                    "probabilities": {"continue": 0.85},
-                    "confidence": 0.85,
-                }},
-                "routing": {"model": "english"},
-            }
+            self.assertEqual(len(questions), 35)      # 34 closed topics + the open one
+            answers = {qid: _noul(0.02) for qid in questions}
+            answers["topic_30"] = _noul(0.85)
+            return {"answers": answers, "routing": {"model": "english"}}
 
         mock_router = MagicMock()
         mock_router.predict = _predict
@@ -626,7 +407,7 @@ class TestEdgeCases(unittest.TestCase):
             seg = LayaSegmenter()
             result = seg.decide(open_t, closed, [], Message("user", "continue please"))
 
-        self.assertEqual(result.action, "continue")
+        self.assertEqual((result.action, result.topic_id), ("return", 30))
 
     def test_router_handles_many_topics(self):
         """Router batches 50 noul questions into a single call."""
@@ -634,7 +415,7 @@ class TestEdgeCases(unittest.TestCase):
 
         def _predict(state, questions, **kw):
             self.assertEqual(len(questions), 50)
-            answers = {qid: {"noul": 0.5} for qid in questions}
+            answers = {qid: _noul(0.5) for qid in questions}
             return {"answers": answers, "routing": {"model": "english"}}
 
         mock_router = MagicMock()
@@ -723,7 +504,7 @@ class TestLayaLiveSDK(unittest.TestCase):
 
     def test_live_segmenter_continue(self):
         """A clear follow-up message should be classified as 'continue'."""
-        seg = LayaSegmenter(min_confidence=0.4)
+        seg = LayaSegmenter()
         open_t = _topic(1, "Billing and refund inquiry")
         recent = [
             Message("user", "I was billed twice for March. Please refund."),
@@ -733,13 +514,11 @@ class TestLayaLiveSDK(unittest.TestCase):
             open_t, [], recent,
             Message("user", "Great, how long will the refund take?"),
         )
-        self.assertIn(result.action, ("continue", "new"))  # either is acceptable
-        self.assertIsInstance(result.confidence, float)
-        self.assertGreater(result.confidence, 0.0)
+        self.assertEqual(result.action, "continue")
 
     def test_live_segmenter_new_topic(self):
         """A completely unrelated message should be 'new'."""
-        seg = LayaSegmenter(min_confidence=0.4)
+        seg = LayaSegmenter()
         open_t = _topic(1, "Billing and refund inquiry")
         recent = [
             Message("user", "I was billed twice for March. Please refund."),
@@ -749,8 +528,7 @@ class TestLayaLiveSDK(unittest.TestCase):
             open_t, [], recent,
             Message("user", "What's the weather like in Tokyo tomorrow?"),
         )
-        self.assertIn(result.action, ("continue", "new"))
-        self.assertIsInstance(result.confidence, float)
+        self.assertEqual(result.action, "new")
 
     def test_live_router_scores(self):
         """Router returns float scores for each topic."""
@@ -788,7 +566,7 @@ class TestLayaLiveSDK(unittest.TestCase):
 
     def test_live_full_pipeline(self):
         """Full ContextManager pipeline with real Laya SDK predictions."""
-        seg = LayaSegmenter(min_confidence=0.4)
+        seg = LayaSegmenter()
         rtr = LayaRouter()
         mgr = ContextManager(
             l1=L1(max_tokens=300, high_water=0.85, low_water=0.70),
@@ -1051,7 +829,7 @@ if __name__ == "__main__":
 
     # Always run mock tests
     for cls in (
-        TestConversationText,
+        TestOpenTopicText,
         TestLayaSegmenterMocked,
         TestLayaRouterMocked,
         TestProtocolConformance,

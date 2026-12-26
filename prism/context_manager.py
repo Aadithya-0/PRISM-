@@ -10,10 +10,12 @@ from collections import deque
 
 from .deciders import CardWriter, Router, Segmenter
 from .models import Message, PageBlock
-from .storage import L1, L1FullError, L2, PageTable, StorageProtocol, TopicTable
+from .storage import L1, L1FullError, L2, L3, PageTable, StorageProtocol, TopicTable
 
 # temporary topic label = first 60 characters of first message
 PLACEHOLDER_CHARS = 60
+# a message with fewer words than this may borrow the previous user message for its search
+SHORT_QUERY_WORDS = 6
 
 
 class ContextManager:
@@ -31,8 +33,12 @@ class ContextManager:
         max_page_tokens: int = 400,        # long topics are split into pages at this size
         recent_window: int = 4,            # how many recent messages the deciders see
         reply_reserve: int = 0,            # tokens reserved in L1 for assistant reply
+        l3: L3 | None = None,              # search index over closed pages (optional)
+        max_hits: int = 3,                 # with L3: most pages a search may select
+        min_score: float = 0.3,            # with L3: lowest similarity that counts as a match
+        retrieval_budget: float = 0.35,    # with L3: share of L1 that selected pages may use
     ):
-        self.l1, self.l2 = l1, l2
+        self.l1, self.l2, self.l3 = l1, l2, l3
         self.topics = topics
         self.page_table = page_table
         self.segmenter = segmenter
@@ -46,7 +52,10 @@ class ContextManager:
         self._next_seq = 0
         self._open_seq: int | None = None
         self._last_scores: dict[int, float] = {}
-        self._last_wanted: list[int] = []
+        self.max_hits, self.min_score = max_hits, min_score
+        self.retrieval_budget = retrieval_budget
+        self._last_needed: list[int] = []      # pages needed for this turn, most important first
+        self._last_hits: set[int] = set()      # the needed pages that L3 search found
         self._moved_this_turn: set[int] = set()
         self.events: list[str] = []
 
@@ -116,21 +125,19 @@ class ContextManager:
         # 2. which topics are needed?
         scores = self._route(msg)
         self._last_scores = dict(scores)
-        wanted = [
-            tid for tid, p in sorted(scores.items(), key=lambda kv: -kv[1])
-            if p >= self.needed_threshold
-        ]
-        self._last_wanted = list(wanted)
+        # Decide which pages are needed before adding the message, so that making room
+        # for it does not push out a page this turn is about to use.
+        self._last_hits = set()
+        self._last_needed = (self._pages_of_wanted_topics(scores) if self.l3 is None
+                             else self._select_pages(msg, scores, decision.action == "continue"))
         # 3. save the message
         self._add_to_open_page(msg, is_reply=False)
-        # 4. L2 -> L1 for needed topics
-        wanted = self._bring_in_needed(scores)
-        self._last_wanted = list(wanted)
+        # 4. L2 -> L1 for needed pages
+        self._bring_in_needed(scores)
         # 5. over high_water? demote down to low_water
-        self._relieve_pressure(scores, wanted)
+        self._relieve_pressure(scores)
         if self.reply_reserve > 0:
-            protected = self._protected(wanted)
-            self._make_room(self.reply_reserve, scores, protected)
+            self._make_room(self.reply_reserve, scores, self._protected(self._last_needed))
         self._tail.append(msg)
         # 6. pages sorted by number with gap markers
         return self.l1.render()
@@ -173,8 +180,7 @@ class ContextManager:
         open_topic = self.topics.open_topic
         if open_topic is not None and decision.action == "continue":
             if is_split:
-                page = self.l1.get(self._open_seq)
-                page.is_open = False
+                self._seal_open_page()
                 self._open_page(open_topic.id)
             return
 
@@ -209,12 +215,23 @@ class ContextManager:
         self.page_table.set(page.seq, "L1")
         self._open_seq = page.seq
 
+    def _seal_open_page(self) -> PageBlock:
+        """Close the open page and copy it into L3. A search problem never fails the turn."""
+        page = self.l1.get(self._open_seq)
+        page.is_open = False
+        if self.l3 is not None:
+            try:
+                self.l3.add(page)
+            except Exception as exc:
+                self._log(f"L3 could not index page {page.seq}: {exc}")
+        return page
+
     def _close_current_topic(self) -> None:
         topic = self.topics.open_topic
         if topic is None:
             return
         if self._open_seq is not None:
-            self.l1.get(self._open_seq).is_open = False
+            self._seal_open_page()
             self._open_seq = None
         self.topics.close(topic.id)
         new_pages = [self._page(
@@ -232,27 +249,38 @@ class ContextManager:
             self.l1.append_message(self._open_seq, msg)
         except L1FullError:
             if is_reply:
-                protected = self._protected(self._last_wanted)
+                if msg.tokens > self.l1.max_tokens:
+                    raise                          # bigger than all of L1: nothing can help
+                protected = self._protected(self._last_needed)
                 scores = self._last_scores
                 if not self._make_room(msg.tokens, scores, protected):
                     while self.l1.free_tokens < msg.tokens:
                         candidates = [
                             p for p in self.l1.pages() if p.seq != self._open_seq]
                         if not candidates:
-                            raise
+                            # The open page itself is in the way: seal it and carry on
+                            # with the same topic on a new page, so the reply is kept.
+                            page = self._seal_open_page()
+                            self._open_page(page.topic_id)
+                            self._log(f"split page {page.seq}: no room for reply")
+                            continue
                         fresh = [
                             p for p in candidates if p.seq not in self._moved_this_turn]
                         pool = fresh if fresh else candidates
-                        victim = min(pool, key=lambda p: (
-                            scores.get(p.topic_id, 0.0), p.seq)).seq
+                        victim = min(pool, key=lambda p: self._keep_value(p, scores)).seq
                         self._log(
                             f"forced demotion of page {victim}: no room for reply")
                         self.move(victim, self.l1, self.l2)
             else:
-                protected = self._protected(self._last_wanted)
                 scores = self._last_scores
-                if not self._make_room(msg.tokens, scores, protected):
-                    raise
+                if not self._make_room(msg.tokens, scores, self._protected(self._last_needed)):
+                    # Only needed pages are left. The user's message matters more, so demote
+                    # those too. prepare_context already checked that this makes enough room.
+                    in_l1 = set(self.l1.seqs())
+                    if not self._make_room(msg.tokens, scores, self._protected([])):
+                        raise
+                    for seq in sorted(in_l1 - set(self.l1.seqs())):
+                        self._log(f"demoted needed page {seq}: no room for user message")
             self.l1.append_message(self._open_seq, msg)
 
     # ================================================================ step 3: route
@@ -269,31 +297,94 @@ class ContextManager:
 
     # ================================================================ step 4: bring in
 
-    def _bring_in_needed(self, scores: dict[int, float]) -> list[int]:
-        wanted = [
-            tid for tid, p in sorted(scores.items(), key=lambda kv: -kv[1])
-            if p >= self.needed_threshold
-        ]
-        protected = self._protected(wanted)
-        for tid in wanted:
-            for seq in sorted(self.topics.get(tid).page_seqs, reverse=True):   # newest first
-                if self.page_table.where(seq) == "L1":
-                    continue
-                if seq in self._moved_this_turn:
-                    continue
-                page = self.l2.get(seq)
-                if not self._make_room(page.tokens, scores, protected):
-                    self._log(f"no room for page {seq} of topic {tid}")
-                    break
+    def _wanted_topics(self, scores: dict[int, float]) -> list[int]:
+        """Topics at or above needed_threshold, most needed first."""
+        return [tid for tid, p in sorted(scores.items(), key=lambda kv: -kv[1])
+                if p >= self.needed_threshold]
+
+    def _pages_of_wanted_topics(self, scores: dict[int, float]) -> list[int]:
+        """Without L3: every page of every wanted topic, newest first within a topic."""
+        return [seq for tid in self._wanted_topics(scores)
+                for seq in sorted(self.topics.get(tid).page_seqs, reverse=True)]
+
+    def _select_pages(self, msg: Message, scores: dict[int, float], same_topic: bool) -> list[int]:
+        """With L3: choose closed pages, most important first, until the budget is used.
+
+        1. The best search hits, from any topic.
+        2. Pages of wanted closed topics: best topic first, best-matching page first.
+        3. Older pages of the open topic, best match first.
+        """
+        query, hits = self._search(msg, same_topic)
+        self._last_hits = set(hits)
+        open_id = self.topics.open_topic_id
+        order = list(hits)
+        for tid in [t for t in self._wanted_topics(scores) if t != open_id] + [open_id]:
+            order += self._rank(query, [s for s in self.topics.get(tid).page_seqs if s != self._open_seq])
+
+        # These pages stay in L1 whatever happens, so selecting one costs no extra room.
+        always_kept = self._protected([])
+        used = sum(self.l1.get(s).tokens for s in always_kept) + msg.tokens + self.reply_reserve
+        room = self.l1.high_water * self.l1.max_tokens - used
+        budget = self.retrieval_budget * self.l1.max_tokens
+        selected: list[int] = []
+        for seq in dict.fromkeys(order):
+            tokens = self._page(seq).tokens
+            extra = 0 if seq in always_kept else tokens
+            # Only the best search hit may go over the budget, and never past the room there is.
+            may_exceed = not selected and seq in self._last_hits
+            if extra <= room and (tokens <= budget or may_exceed):
+                selected.append(seq)
+                room -= extra
+                budget -= tokens
+            elif self.page_table.where(seq) == "L2":
+                self._log(f"no room for page {seq} of topic {self._page(seq).topic_id}")
+        return selected
+
+    def _search(self, msg: Message, same_topic: bool) -> tuple[str, list[int]]:
+        """(query used, best pages). A short message with no match, such as "and the second
+        one?", is searched again together with the previous user message, unless the topic
+        just changed: then the previous message is about something else."""
+        queries = [msg.content]
+        previous = next((m.content for m in reversed(self._tail) if m.role == "user"), None)
+        if same_topic and previous and len(msg.content.split()) < SHORT_QUERY_WORDS:
+            queries.append(f"{previous}\n{msg.content}")
+        try:
+            for query in queries:
+                hits = [seq for seq, _ in self.l3.search(query, self.min_score, self.max_hits)]
+                if hits:
+                    return query, hits
+        except Exception as exc:
+            self._log(f"L3 search failed: {exc}")
+        return msg.content, []
+
+    def _rank(self, query: str, seqs: list[int]) -> list[int]:
+        try:
+            return self.l3.rank(query, seqs)
+        except Exception as exc:
+            self._log(f"L3 ranking failed: {exc}")
+            return sorted(seqs, reverse=True)      # newest first
+
+    def _bring_in_needed(self, scores: dict[int, float]) -> None:
+        protected = self._protected(self._last_needed)
+        full_topics: set[int] = set()
+        for seq in self._last_needed:
+            if self.page_table.where(seq) == "L1" or seq in self._moved_this_turn:
+                continue
+            page = self.l2.get(seq)
+            if page.topic_id in full_topics:
+                continue
+            if self._make_room(page.tokens, scores, protected):
                 self.move(seq, self.l2, self.l1)
-        return wanted
+            else:
+                self._log(f"no room for page {seq} of topic {page.topic_id}")
+                full_topics.add(page.topic_id)     # skip this topic's older pages too
 
     # ================================================================ step 5: pressure
 
-    def _relieve_pressure(self, scores: dict[int, float], wanted: list[int]) -> None:
+    def _relieve_pressure(self, scores: dict[int, float]) -> None:
         if not self.l1.over_high_water():
             return
-        protected = self._protected(wanted)
+        protected = self._protected(self._last_needed)
         while self.l1.above_low_water():
             victim = self._pick_victim(scores, protected)
             if victim is None:
@@ -302,16 +393,20 @@ class ContextManager:
 
     # ================================================================ helpers
 
-    def _protected(self, wanted: list[int]) -> set[int]:
-        protected: set[int] = set()
+    def _protected(self, needed: list[int]) -> set[int]:
+        """Pages that must stay in L1: the open page, the newest pages, and the needed ones."""
+        protected = set(needed)
         if self._open_seq is not None:
             protected.add(self._open_seq)
         if self.protect_recent_pages > 0:
             newest = self.l1.seqs()[-self.protect_recent_pages:]
             protected.update(newest)
-        for tid in wanted:
-            protected.update(self.topics.get(tid).page_seqs)
         return protected
+
+    def _keep_value(self, page: PageBlock, scores: dict[int, float]) -> tuple[float, int]:
+        """How much a page is worth keeping: its topic's score, then age. A page that L3
+        found is needed even when its topic scores low."""
+        return (1.0 if page.seq in self._last_hits else scores.get(page.topic_id, 0.0), page.seq)
 
     def _pick_victim(self, scores: dict[int, float], protected: set[int]) -> int | None:
         candidates = [p for p in self.l1.pages(
@@ -319,7 +414,7 @@ class ContextManager:
         if not candidates:
             return None
         # least-needed topic first; oldest page first among equals
-        return min(candidates, key=lambda p: (scores.get(p.topic_id, 0.0), p.seq)).seq
+        return min(candidates, key=lambda p: self._keep_value(p, scores)).seq
 
     def _make_room(self, needed: int, scores: dict[int, float], protected: set[int]) -> bool:
         while self.l1.free_tokens < needed:

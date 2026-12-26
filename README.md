@@ -470,6 +470,21 @@ An in-memory holding area for pages that were evicted from `L1`. It has no token
 
 ---
 
+### `L3` (search index, optional)
+Defined in `prism/storage/l3.py`. L3 is a search index over the original text of closed pages. It holds copies: pages themselves live only in L1 or L2, and L3 never appears in the page table. Pass `l3=L3()` to `ContextManager` to use it. Without it, a wanted topic brings back all its pages, as before.
+
+- **Indexing**: when a page closes, each user message is stored together with its replies, in 400-character chunks. ChromaDB stores them in memory and `all-MiniLM-L6-v2` creates the embeddings. Nothing survives a restart yet.
+- **Choosing pages**, in this order, until 35% of L1 is used (`retrieval_budget`):
+  1. up to 3 pages (`max_hits`) whose best chunk scores at least `min_score` (0.3), from any topic
+  2. pages of closed topics at or above `needed_threshold`, most probable topic first
+  3. older pages of the open topic
+- Only the best search hit may go over the budget, and only if it fits below `high_water`.
+- An L3 error is written to `events` and never fails the turn.
+
+Tests: `python -B -m unittest tests.test_l3`. Check with the real model: `python -B tests/l3_eval.py`.
+
+---
+
 ### `PageTable` (LocationBook)
 Defined in [`prism/storage/page_table.py:L9-L25`](file:///d:/Projects/PRISM/files/prism/storage/page_table.py#L9-L25).  
 Acts as the Memory Management Unit (MMU) tracking the exact layer residency of every page in the system.
@@ -561,8 +576,8 @@ classDiagram
         +write(...) TopicCard
     }
     class LayaSegmenter {
-        +float min_confidence
         +float return_threshold
+        +float continue_threshold
         +str model
         +decide(...) SegmentDecision
     }
@@ -633,11 +648,11 @@ Defined in [`prism/deciders/fakes.py:L38-L72`](file:///d:/Projects/PRISM/files/p
 6. Otherwise, emits `SegmentDecision("new")`.
 
 #### `LayaSegmenter`
-Defined in [`prism/deciders/laya_decider.py:L64-L141`](file:///d:/Projects/PRISM/files/prism/deciders/laya_decider.py#L64-L141). Production System One segmenter powered by the Laya SDK (`convaiinnovations/laya`). Formulates a single fast `choice` question:
-- Evaluates recent context and newest user message against choices: `"continue"` (current topic), `"new"` (starts new topic), and `"return:<id>"` for each closed topic.
-- Produces calibrated confidence scores for sub-millisecond decision making.
-- Safely falls back to `"continue"` if model confidence is below `min_confidence (0.6)`.
-- If a return option is chosen with probability below `return_threshold (0.8)`, strictly merges as `"new"`.
+Defined in `prism/deciders/laya_decider.py`. Uses the Laya model (`convaiinnovations/laya`) to answer yes/no (`noul`) questions:
+1. Asks how likely the new message is to need each topic, open and closed. If the best closed topic reaches `return_threshold (0.4)` and beats the open topic, emits `return`.
+2. Otherwise asks whether the message is a follow-up to the latest exchange. At or above `continue_threshold (0.06)` it emits `continue`, below it `new`.
+
+The thresholds were chosen on the "tune" messages in `tests/laya_eval.py`. Run that file to measure accuracy again after any change.
 
 #### `JevSegmenter`
 Defined in [`prism/deciders/jev.py:L31-L76`](file:///d:/Projects/PRISM/files/prism/deciders/jev.py#L31-L76). Placeholder decider for TypeSafe AI's early-access Jev API.
@@ -664,8 +679,9 @@ Defined in [`prism/deciders/fakes.py:L74-L83`](file:///d:/Projects/PRISM/files/p
 Computes `min(1.0, 2 * overlap(msg_words, words(topic.card.as_text())))`.
 
 #### `LayaRouter`
-Defined in [`prism/deciders/laya_decider.py:L143-L199`](file:///d:/Projects/PRISM/files/prism/deciders/laya_decider.py#L143-L199).
-Constructs batched `noul` calibration questions in a single `router.predict()` call across all closed topics. Returns calibrated probabilities `{topic_id: probability}` to bring wanted topics from `L2` into `L1`.
+Defined in `prism/deciders/laya_decider.py`. Returns `{topic_id: probability}` for the closed topics, reusing the segmenter's answers from the same turn. Use it with `needed_threshold=0.4`.
+
+On a CPU, Laya takes roughly a second per topic for each message. A GPU is much faster.
 
 #### `JevRouter`
 Defined in [`prism/deciders/jev.py:L78-L102`](file:///d:/Projects/PRISM/files/prism/deciders/jev.py#L78-L102).  
