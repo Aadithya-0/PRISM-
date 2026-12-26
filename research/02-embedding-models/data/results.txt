@@ -106,3 +106,57 @@ Is the needed old topic among the top k? All 126 returns, then those with 2+ and
   Gemma minus Laya one at a time, ranked first: +14.8 to +31.7 points
   Gemma minus Laya large, all at once, ranked first: +2.4 to +16.9 points
   Gemma minus MiniLM, ranked first: -2.6 to +6.0 points
+
+What each method decided, 366 test messages (rows: the truth; 'wrong old' is a return to the wrong old topic)
+  Laya, limits used in PRISM now  limits (0.4, 0.06)
+    return  {'wrong old': 12, 'same': 56, 'right old': 27, 'new': 31}
+    same    {'same': 86, 'new': 19, 'old': 15}
+    new     {'same': 91, 'new': 15, 'old': 14}
+  Laya, limits chosen in training  limits (0.14, 0.02)
+    return  {'wrong old': 26, 'right old': 63, 'same': 34, 'new': 3}
+    same    {'same': 82, 'old': 32, 'new': 6}
+    new     {'same': 80, 'old': 37, 'new': 3}
+  Laya large, all topics at once  limits (1, 1)
+    return  {'right old': 73, 'wrong old': 15, 'same': 9, 'new': 29}
+    same    {'new': 66, 'same': 23, 'old': 31}
+    new     {'same': 14, 'new': 74, 'old': 32}
+  Laya large, all at once, weights chosen  limits (1, 0.25)
+    return  {'right old': 88, 'wrong old': 17, 'same': 21}
+    same    {'same': 77, 'old': 41, 'new': 2}
+    new     {'same': 57, 'old': 55, 'new': 8}
+  MiniLM search only  limits (0.05, 0.02)
+    return  {'right old': 79, 'same': 42, 'wrong old': 5}
+    same    {'same': 113, 'old': 7}
+    new     {'same': 104, 'old': 15, 'new': 1}
+  MiniLM search + Laya follow-up  limits (0.04, 0.15, 0.06)
+    return  {'right old': 79, 'same': 42, 'wrong old': 5}
+    same    {'same': 108, 'old': 7, 'new': 5}
+    new     {'same': 104, 'old': 15, 'new': 1}
+  Gemma search only  limits (0.17, 0.53)
+    return  {'right old': 98, 'new': 24, 'same': 1, 'wrong old': 3}
+    same    {'new': 112, 'same': 2, 'old': 6}
+    new     {'new': 101, 'old': 17, 'same': 2}
+  Gemma search + Laya follow-up  limits (0.16, 0.55, 9)
+    return  {'right old': 98, 'new': 24, 'same': 1, 'wrong old': 3}
+    same    {'new': 111, 'same': 2, 'old': 7}
+    new     {'new': 102, 'old': 17, 'same': 1}
+
+Stay limit sweep, all 2,135 test messages, return limit from training
+  MiniLM  stay limit 0.00: overall 66.6%  average of types 51.6%  return 63% same 92% new 1%
+  MiniLM  stay limit 0.10: overall 64.5%  average of types 51.8%  return 63% same 87% new 6%
+  MiniLM  stay limit 0.20: overall 58.8%  average of types 52.5%  return 63% same 72% new 23%
+  MiniLM  stay limit 0.25: overall 54.2%  average of types 52.5%  return 63% same 61% new 34%
+  MiniLM  stay limit 0.30: overall 48.4%  average of types 51.9%  return 63% same 49% new 44%
+  MiniLM  stay limit 0.35: overall 42.9%  average of types 51.4%  return 63% same 37% new 55%
+  MiniLM  stay limit 0.40: overall 38.0%  average of types 50.7%  return 63% same 27% new 63%
+  MiniLM  stay limit 0.50: overall 31.6%  average of types 50.9%  return 63% same 11% new 79%
+  MiniLM  stay limit 0.60: overall 28.0%  average of types 50.5%  return 63% same 4% new 85%
+  Gemma   stay limit 0.00: overall 67.4%  average of types 56.5%  return 78% same 92% new 0%
+  Gemma   stay limit 0.10: overall 67.0%  average of types 56.9%  return 78% same 90% new 3%
+  Gemma   stay limit 0.20: overall 57.6%  average of types 56.0%  return 78% same 70% new 21%
+  Gemma   stay limit 0.25: overall 49.8%  average of types 55.8%  return 78% same 52% new 38%
+  Gemma   stay limit 0.30: overall 43.0%  average of types 56.4%  return 78% same 35% new 56%
+  Gemma   stay limit 0.35: overall 37.8%  average of types 56.7%  return 78% same 22% new 70%
+  Gemma   stay limit 0.40: overall 32.8%  average of types 55.8%  return 78% same 12% new 77%
+  Gemma   stay limit 0.50: overall 28.1%  average of types 54.9%  return 78% same 3% new 84%
+  Gemma   stay limit 0.60: overall 27.1%  average of types 54.8%  return 78% same 1% new 86%

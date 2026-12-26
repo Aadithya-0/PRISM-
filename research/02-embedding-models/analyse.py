@@ -135,3 +135,17 @@ if laya and once:
         print(f"  {n:24}", " | ".join(o))
     for a, b in (("Laya one at a time", "Gemma"), ("Laya large, all at once", "Gemma"), ("MiniLM", "Gemma")):
         print(f"  {b} minus {a}, ranked first:", boot([(conv(i), top(S[a](i)) == T["Gemma"][i]["topic"], top(S[b](i)) == T["Gemma"][i]["topic"]) for i in ret]))
+if laya and once:
+    print("\nWhat each method decided, 366 test messages (rows: the truth; 'wrong old' is a return to the wrong old topic)")
+    for n, (f, grid) in ways.items():
+        a = max(grid, key=lambda a: table([{**T["Gemma"][i], "i": i} for i in rows["train"]], lambda r: f(r["i"], *a))[1]); print(f"  {n}  limits {a}")
+        for w in W:
+            c = Counter()
+            for i in rows["valid"]:
+                r = T["Gemma"][i]
+                if r["want"] == w: g = f(i, *a); c["right old" if ok(r, g) and w == "return" else "wrong old" if g[0] == "return" and w == "return" else "old" if g[0] == "return" else g[0]] += 1
+            print(f"    {w:7} {dict(c)}")
+print("\nStay limit sweep, all 2,135 test messages, return limit from training")
+for m in M:
+    for s in (0, .1, .2, .25, .3, .35, .4, .5, .6):
+        x = table(list(test[m].values()), lambda r: pick(r, best[m][0], s)); print(f"  {m:7} stay limit {s:.2f}: {show(x)}")

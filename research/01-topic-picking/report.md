@@ -12,6 +12,7 @@ For each message PRISM must return to an old topic, stay on the current one, or 
 - **Set B:** 48 messages in 12 situations (typos, short replies, similar-sounding topics and so on), used to check them.
 - By type, A and B together: 49 return, 42 new, 33 same.
 - The messages, topics and labels were written by Claude, the AI assistant used in development, not collected from users.
+- **What it is good for:** comparing design ideas quickly, and checking clear changes of subject, which TopiOCQA in experiment 02 covers poorly. It can't show how well PRISM would do with real users.
 
 ## Setup
 Laya SDK 0.4.14 and all-MiniLM-L6-v2, on a laptop CPU (Intel i9-11900H, 16 GB RAM). Similarity is cosine similarity. A message counts as correct only if the decision is right and, for a return, the topic is too.
@@ -83,7 +84,7 @@ Adding Laya fixed 7 messages and broke 2. Four of the seven name no subject at a
 - **Laya recognises follow-ups.** A message like "why?" shares almost no meaning with its topic's text, so similarity can miss it. Laya reads it together with the last exchange.
 - **Laya's gain is small:** 5 messages here, and 2 on set B in Result 1. The gain from search is much larger. Laya's place should be checked again on public data.
 
-**Proposed design:** topic cards pick the old topic at 0.3 or more, and Laya only judges follow-ups.
+**Design proposed at the time:** topic cards pick the old topic at 0.3 or more, and Laya only judges follow-ups. Experiment 02 replaced this with Gemma search, its own limits and no Laya.
 
 ## Weaknesses
 - The set is small, and written by the same assistant that built the methods.

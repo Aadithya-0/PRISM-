@@ -15,6 +15,8 @@
 | LongMemEval-S (MIT) | Finding the right old chat | 40 questions, about 240 user messages searched for each |
 
 - TopiOCQA was written by people for research: one asks, the other answers from Wikipedia. One article is one topic. These aren't chats with an AI assistant.
+- **What each is good for:** both are good tests of finding old topics. Neither is a good test of same or new: TopiOCQA's new topics are often closely related to the current one, and LongMemEval has no labels for topic changes.
+- **Labels:** TopiOCQA names the article behind each answer. Our script turned those names into same, new or return.
 - Test messages by type: 1,463 same, 546 new, 126 return.
 - Laya is slow, so it was scored on a sample with similar numbers of each type: 240 training and 366 test messages, including all 126 returns. "Overall" is weighted back to the real mix.
 
@@ -50,16 +52,18 @@ Ranking is about equal. Gemma is better at knowing when to return. This table co
 ## Result 3: is Laya needed? (366 messages)
 Every method had its limits chosen on the same 240 training messages.
 
-| Method | Average of the three types |
-|---|---|
-| Laya, limits PRISM uses now | 35.2% |
-| Laya, best limits | 40.3% |
-| Larger Laya, all topics in one question | 46.3% |
-| The same, with chosen weights | 46.9% |
-| MiniLM search only | 52.6% |
-| MiniLM search + Laya follow-up | 51.2% |
-| Gemma search only | 54.5% |
-| Gemma search + Laya follow-up | 54.8% |
+| Method | Old | Same | New | Average |
+|---|---|---|---|---|
+| Laya, limits PRISM uses now | 21% | 72% | 12% | 35.2% |
+| Laya, best limits | 50% | 68% | 2% | 40.3% |
+| Larger Laya, all topics in one question | 58% | 19% | 62% | 46.3% |
+| The same, with chosen weights | 70% | 64% | 7% | 46.9% |
+| MiniLM search only | 63% | 94% | 1% | 52.6% |
+| MiniLM search + Laya follow-up | 63% | 90% | 1% | 51.2% |
+| Gemma search only | **78%** | 2% | 84% | 54.5% |
+| Gemma search + Laya follow-up | **78%** | 2% | 85% | 54.8% |
+
+These averages hide very different behaviour: Gemma's 54.5% comes from calling almost everything new, and MiniLM's 52.6% from calling almost everything the same. See [the breakdown by type](../why-gemma-search.md#4-old-same-and-new-topics-all-together).
 
 | Right old topic ranked first | Of 126 |
 |---|---|
@@ -97,8 +101,8 @@ Returns are rare, so many of the returns made are wrong even when 91% of other m
 1. **Use Gemma for search.** It is clearly better at finding all the needed chats, and better at deciding when to return to a topic. It took about three times as long as MiniLM on long texts in a speed check.
 2. **Laya isn't justified for picking topics.** Search was better in every comparison.
 3. **Laya's follow-up check isn't justified by this data.** Experiment 01 found a small gain (5 of 124) on hand-written messages, which didn't appear here.
-4. **Start Gemma's return limit between 0.2 and 0.3.** 0.19 finds the most real returns, and 0.30 is safer.
-5. **Detecting new topics is unsolved.** It needs chats where people switch to unrelated subjects.
+4. **Start Gemma's return limit at 0.25.** 0.19 finds the most real returns, and 0.30 is safer. Start the limit for staying on a topic at 0.10, a choice made after seeing these results.
+5. **Detecting new topics is unsolved.** It needs a different test: see [the options](../why-gemma-search.md#6-tests-for-same-or-new-topic).
 
 ## Weaknesses
 - TopiOCQA is quiz-like with narrow topics. Everyday chats may differ, especially for new topics.
