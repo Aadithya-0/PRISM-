@@ -1,0 +1,31 @@
+# PRISM research record
+
+Why PRISM works the way it does: what we tested, what we measured and what we decided.
+
+## Experiments
+
+| # | What it justifies | Question | Status |
+|---|---|---|---|
+| [01](01-topic-picking/report.md) | Using search, not Laya, to find old topics | How should PRISM decide between an old, the same and a new topic? | Done, small set. Laya's follow-up gain was not confirmed by 02 |
+| [02](02-embedding-models/report.md) | Which embedding model does the searching, and whether Laya is needed | MiniLM or EmbeddingGemma, and does Laya add anything, on public conversations? | Done, public data |
+
+## Decisions
+
+| Date | Decision | Evidence | Status |
+|---|---|---|---|
+| 2026-12-26 | Pick old topics by topic card similarity, not Laya | 01, 02 | Proposed, not built |
+| 2026-12-26 | Use EmbeddingGemma instead of MiniLM, with its own limit (start at 0.2 to 0.3) | 02 | Proposed, not built |
+| 2026-12-26 | Keep Laya for follow-ups | 01 | Withdrawn: 02 found no gain |
+
+## Open questions
+
+- How to detect a new topic. No method could do it on TopiOCQA. Needs 5 to 10 labelled chats from the team.
+- Whether better retrieval gives better answers. Needs a real model (LongMemEval answers).
+
+## Rules for this folder
+
+1. One numbered folder per experiment: `report.md`, `analyse.py`, `data/`, `scripts/`.
+2. Every number in a report comes from running `analyse.py` on `data/`.
+3. Choose limits on one set of messages and report on another. If that wasn't done, say so.
+4. Record failed ideas and weaknesses too.
+5. Don't copy dataset text here. TopiOCQA is CC BY-NC-SA 4.0 and LongMemEval is MIT; cite both. The downloads are in `.prism/datasets/`, which git ignores.

@@ -1,0 +1,75 @@
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+ce focus makes it possible to deploy in environments with limited resources such as mobile phones, laptops, or desktops, democratizing access to state of the art AI models and helping foster innovation for everyone.
+
+### Inputs and outputs
+
+-   **Input:**
+    -   Text string, such as a question, a prompt, or a document to be embedded
+    -   Maximum input context length of 2048 tokens
+
+-   **Output:**
+    -   Numerical vector representations of input text data
+    -   Output embedding dimension size of 768, with smaller options available (512, 256, or 128) via Matryoshka Representation Learning (MRL). MRL allows users to truncate the output embedding of size 768 to their desired size and then re-normalize for efficient and accurate representation.
+
+### Usage
+
+These model weights are designed to be used with [Transformers.js](https://huggingface.co/docs/transformers.js/en/index).
+
+**NOTE**: EmbeddingGemma activations do not support `fp16` or its derivatives. Please use `fp32`, `q8`, or `q4` as appropriate for your hardware.
+
+#### Transformers.js in JavaScript
+
+```js
+import { AutoModel, AutoTokenizer, matmul } from "@huggingface/transformers";
+
+// Download from the 🤗 Hub
+const model_id = "onnx-community/embeddinggemma-300m-ONNX";
+const tokenizer = await AutoTokenizer.from_pretrained(model_id);
+const model = await AutoModel.from_pretrained(model_id, {
+  dtype: "fp32", // Options: "fp32" | "q8" | "q4".
+});
+
+// Run inference with queries and documents
+const prefixes = {
+  query: "task: search result | query: ",
+  document: "title: none | text: ",
+};
+const query = prefixes.query + "Which planet is known as the Red Planet?";
+const documents = [
+  "Venus is often called Earth's twin because of its similar size and proximity.",
+  "Mars, known for its reddish appearance, is often referred to as the Red Planet.",
+  "Jupiter, the largest planet in our solar system, has a prominent red spot.",
+  "Saturn, famous for its rings, is sometimes mistaken for the Red Planet.",
+].map((x) => prefixes.document + x);
+
+const inputs = await tokenizer([query, ...documents], { padding: true });
+const { sentence_embedding } = await model(inputs);
+
+// Compute similarities to determine a ranking
+const scores = await matmul(sentence_embedding, sentence_embedding.transpose(1, 0));
+const similarities = scores.tolist()[0].slice(1);
+console.log(similarities);
+// [ 0.30109718441963196, 0.6358831
+-----
+download 21 s
+load 0.4 s inputs ['input_ids', 'attention_mask'] outputs ['last_hidden_state', 'sentence_embedding']
+
+MiniLM: one message 359 ms, all 10 s
+  + 0 topics: cross-checked 42/48 + 69/76 = 111/124 | right topic first 46/49 | right median 0.41 low10% 0.13 | new-msg best median 0.07 high10% 0.20 | separation 0.941
+  +80 topics: cross-checked 42/48 + 67/76 = 109/124 | right topic first 40/49 | right median 0.41 low10% 0.13 | new-msg best median 0.21 high10% 0.29 | separation 0.856
+  limits (0.32, 0.55) (0.32, 0.2) best on all (0.32, 0.2) {0: [40, 41, 31], 80: [39, 40, 31]}
+  mistakes +80: ['Which dataset were we using?', 'How many chapters did we plan?', 'Go back to my thesis outline', 'Do they want my bank statement?', 'How do I remove a coffee stain from a shirt?', 'Write a Python function to sort a list', 'Remind me what is in my dinner plan', 'Which Kerala dishes are safe for my nut allergy?', 'Will the login code in auth.py still work with Postgres?', 'What time was our train?', 'wat shud i put frst in my resme', 'hw mch protien do i need agn', 'What time do my friends and I leave on Friday?', 'How often should I water them?']
+
+Gemma, search prompt: one message 205 ms, all 16 s
+  + 0 topics: cross-checked 41/48 + 70/76 = 111/124 | right topic first 49/49 | right median 0.44 low10% 0.26 | new-msg best median 0.09 high10% 0.18 | separation 0.995
+  +80 topics: cross-checked 39/48 + 69/76 = 108/124 | right topic first 45/49 | right median 0.44 low10% 0.26 | new-msg best median 0.17 high10% 0.25 | separation 0.981
+  limits (0.32, 0.2) (0.26, 0.25) best on all (0.3, 0.25) {0: [43, 41, 31], 80: [42, 41, 30]}
+  mistakes +80: ['How many chapters did we plan?', 'Write a Python function to sort a list', 'Which Kerala dishes are safe for my nut allergy?', 'Will the login code in auth.py still work with Postgres?', 'What time was our train?', 'What did you say about sunlight?', 'wat shud i put frst in my resme', 'hw mch protien do i need agn', 'Is the beach place booked?', 'How often should I water them?', 'What would the monthly payment be?']
+
+Gemma, similarity prompt: one message 220 ms, all 13 s
+  + 0 topics: cross-checked 37/48 + 69/76 = 106/124 | right topic first 49/49 | right median 0.61 low10% 0.53 | new-msg best median 0.40 high10% 0.49 | separation 0.986
+  +80 topics: cross-checked 32/48 + 54/76 = 86/124 | right topic first 43/49 | right median 0.61 low10% 0.53 | new-msg best median 0.53 high10% 0.57 | separation 0.876
+  limits (0.58, 0.7) (0.54, 0.45) best on all (0.56, 0.7) {0: [38, 41, 30], 80: [37, 33, 23]}
+  mistakes +80: ['Which dataset were we using?', 'How many chapters did we plan?', 'What cake did we choose for Meera?', 'Go back to my thesis outline', "Let's talk about the guitar again", 'How do I remove a coffee stain from a shirt?', 'Teach me to swim', 'Can I submit the photo digitally?', 'Should we send the invitations today?', 'What should we pack for Munnar?', 'Write a Python function to sort a list', 'Which Kerala dishes are safe for my nut allergy?', 'yes please book it', 'How do I change a flat tyre?', 'Teach me the rules of chess', 'Will the login code in auth.py still work with Postgres?', 'Can we continue with my resume', 'Which bank was cheaper?', 'What time was our train?', 'What did you say about sunlight?', 'wat shud i put frst in my resme', 'hw mch protien do i need agn', 'How often should I water them?', 'Explain quantum computing simply', 'Give me a recipe for pancakes', 'Help me write a JavaScript calculator', 'What should I feed my new parrot?', 'Is Palolem crowded in May?', 'What would the monthly payment be?', 'Do they need fertiliser?', 'and on rest days?']
+
+[exited with code 0]

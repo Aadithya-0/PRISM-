@@ -1,0 +1,1 @@
+{"lower limit": [0.35, 0.04], "clear lead": [0.2, 5, 0.04], "second opinion": [0.2, 0.04, 0.35], "second opinion + veto": [0.2, 0.2, 0.04, 0.35], "search picks topic": [0.2, 0.04, 0.35], "search only, no Laya": [0.2, 0.1], "combined score": [3, 1, 0.04, 0.35]}
