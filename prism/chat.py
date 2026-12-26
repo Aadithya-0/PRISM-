@@ -2,8 +2,12 @@
 
     python chat.py             offline: no model, shows what PRISM would send to one
     python chat.py --gemini    replies and topic cards from Gemini (uses GEMINI_API_KEY)
-    python chat.py --laya      Laya decides the topics instead of keywords
+    python chat.py --keywords  without the embedding model: topics by shared words, search by MiniLM
+    python chat.py --laya      Laya decides the topics, search by MiniLM (kept for comparison)
     python chat.py --no-l3     without L3 search
+
+EmbeddingGemma picks the topics and searches old pages. Download it once first:
+    python -m prism.embedding
 """
 from __future__ import annotations
 
@@ -17,8 +21,9 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from prism import (  # noqa: E402
-    ContextManager, FakeCardWriter, GeminiCardWriter, KeywordRouter, KeywordSegmenter, L1, L1FullError, L2,
-    LayaRouter, LayaSegmenter, PageTable, SessionManager, StoreError, TopicTable)
+    ContextManager, EmbeddingError, FakeCardWriter, GeminiCardWriter, GemmaEmbedder, KeywordRouter, KeywordSegmenter,
+    L1, L1FullError, L2, LayaRouter, LayaSegmenter, PageTable, SearchRouter, SearchSegmenter, SessionManager,
+    StoreError, TopicIndex, TopicTable)
 
 HELP = """Type a message, or:
   /chats            list your chats
@@ -160,23 +165,44 @@ class Chat:
         print("\nSaved. Bye!")
 
 
+def deciders(kind: str) -> tuple:
+    """(embedder for L3, function that makes the parts of one chat, limits). The limits belong to the model."""
+    if kind == "laya":
+        return None, lambda store: {"segmenter": LayaSegmenter(), "router": LayaRouter()}, {"needed_threshold": 0.4}
+    if kind == "keywords":
+        return None, lambda store: {"segmenter": KeywordSegmenter(), "router": KeywordRouter()}, {"needed_threshold": 0.4}
+    gemma = GemmaEmbedder()
+    try:
+        gemma.embed_query(["ready?"])              # load it now, so a missing model is noticed at the start
+    except EmbeddingError as exc:
+        raise SystemExit(f"{exc}\nOr start without it: python chat.py --keywords")
+
+    def parts(store) -> dict:
+        index = TopicIndex(gemma, path=store.l3_path, collection=store.topics_collection)
+        return {"segmenter": SearchSegmenter(index), "router": SearchRouter(index), "topic_index": index}
+
+    return gemma, parts, {"needed_threshold": 0.25, "min_score": 0.3}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Chat with PRISM in the terminal")
     parser.add_argument("--gemini", action="store_true", help="Replies and topic cards from Gemini")
-    parser.add_argument("--laya", action="store_true", help="Use the Laya deciders")
+    how = parser.add_mutually_exclusive_group()
+    how.add_argument("--keywords", action="store_true", help="Pick topics by shared words, without EmbeddingGemma")
+    how.add_argument("--laya", action="store_true", help="Pick topics with Laya, without EmbeddingGemma")
     parser.add_argument("--no-l3", action="store_true", help="Do not search old pages")
     parser.add_argument("--l1", type=int, default=1000, help="Size of L1 in tokens (default 1000)")
     args = parser.parse_args()
 
     writer = GeminiCardWriter() if args.gemini else FakeCardWriter()
-    segmenter, router = (LayaSegmenter(), LayaRouter()) if args.laya else (KeywordSegmenter(), KeywordRouter())
+    embedder, parts, limits = deciders("laya" if args.laya else "keywords" if args.keywords else "gemma")
 
     def build(store, l3):
         return ContextManager(l1=L1(args.l1), l2=L2(), topics=TopicTable(), page_table=PageTable(),
-                              segmenter=segmenter, router=router, card_writer=writer, needed_threshold=0.4,
-                              l3=l3, store=store)
+                              card_writer=writer, l3=l3, store=store, **parts(store), **limits)
 
-    Chat(SessionManager(build, use_l3=not args.no_l3), GeminiReply(writer) if args.gemini else offline_reply).run()
+    sessions = SessionManager(build, use_l3=not args.no_l3, embedder=embedder)
+    Chat(sessions, GeminiReply(writer) if args.gemini else offline_reply).run()
 
 
 if __name__ == "__main__":

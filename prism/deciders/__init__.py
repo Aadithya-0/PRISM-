@@ -9,6 +9,7 @@ from .laya_decider import (
     reset_shared_router,
 )
 from .llm import GeminiCardWriter, LLMCardWriter, TopicCardOutput
+from .search_decider import SearchRouter, SearchSegmenter
 from .rag import (
     ChunkResult,
     GoogleProvider,
@@ -25,6 +26,8 @@ __all__ = [
     "Segmenter",
     "Router",
     "CardWriter",
+    "SearchSegmenter",
+    "SearchRouter",
     "LayaSegmenter",
     "LayaRouter",
     "format_topic_card",

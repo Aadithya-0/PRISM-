@@ -1,12 +1,13 @@
 # Why PRISM should use Gemma search instead of Laya or MiniLM
 
-**Date:** 2026-12-26. Based on [experiment 01](01-topic-picking/report.md) and [experiment 02](02-embedding-models/report.md).
+**Date:** 2026-12-26. Based on experiments [01](01-topic-picking/report.md), [02](02-embedding-models/report.md) and [03](03-new-or-same-topic/report.md).
 
 ## Summary
 PRISM's main task here is to recognise when a message needs an earlier, closed topic, and to find the right one.
 
 - **Search is better than Laya at this.** Gemma ranked the right old topic first in 120 of 126 cases, against 91 for Laya as PRISM uses it.
 - **Gemma is better than MiniLM,** mainly when a question needs several old chats: it found all of them in its top 5 for 38 of 40 questions, against 31.
+- **Gemma also spots clear changes of topic best.** It kept 95% of same-topic messages together and spotted 82% of new topics.
 - **Laya is not needed for picking topics.** It stays useful as a comparison method in this research.
 
 ## What was compared
@@ -32,12 +33,13 @@ On TopiOCQA, each method's limits were chosen on separate training conversations
 |---|---|---|---|---|
 | **TopiOCQA** | **Good** | Weak | Weak | People often return to an earlier article without naming it. But "new" often means a closely related article |
 | **LongMemEval** | **Good**, in long histories | Not tested | Not tested | It marks which old chats hold the answer, among about 50. It has no labels for topic changes |
+| **Joined TopiOCQA** (experiment 03) | Not its purpose | **Good** | **Good**, for clear changes | Unrelated conversations are joined, so each join is a certain new topic |
 | **Our own set** | Fair | Fair | Fair | It covers all three with clearly different topics, but it is small and written by an AI assistant |
 
 **Why these tests matter for PRISM**
 - **Old topics matter most.** If PRISM misses one, the model answers without information the user already gave. Both public tests cover this.
 - **TopiOCQA tests the topic decision;** LongMemEval tests the search behind it, at a scale closer to a long chat.
-- **Same or new still needs a proper test.** See [section 6](#6-tests-for-same-or-new-topic).
+- **Same or new** is tested separately with joined conversations. See [section 6](#6-same-or-new-topic).
 
 ### How TopiOCQA is labelled
 The dataset names the Wikipedia article behind each answer. Our script turns those names into old, same or new by comparing them in order. From one conversation:
@@ -152,7 +154,7 @@ When search goes back to a topic, it rarely picks the wrong one. Laya does so mu
 Its follow-up check changed Gemma's average by 0.0 to +0.9 points, and MiniLM's by -2.9 to -0.1. No useful gain.
 
 ### Which stay limit to use
-A low one, about 0.10. The two mistakes don't cost the same: filing a new topic under the current one does little harm, but calling every follow-up "new" breaks one conversation into many. This choice was made after seeing the test results, so check it on real chats.
+This data can't settle it. Experiment 03 can: see [section 6](#6-same-or-new-topic).
 
 ## 5. Cost
 
@@ -165,27 +167,40 @@ A low one, about 0.10. The two mistakes don't cost the same: filing a new topic 
 
 Measured on a laptop CPU (Intel i9-11900H). Search times are for texts processed in batches; a single message on its own takes longer. Memory is approximate.
 
-## 6. Tests for same or new topic
-None of these has been run yet. Licences are as given on the dataset pages.
+## 6. Same or new topic
+[Experiment 03](03-new-or-same-topic/report.md) joined unrelated TopiOCQA conversations at random: 205 new and 205 same-topic test messages. Each method used its best limits from training.
+
+| Method | Same | New | Average |
+|---|---|---|---|
+| **Gemma** (0.16) | 89% | 88% | **88.5** |
+| Gemma + Laya when unsure | 89% | 88% | 88.5 |
+| Small Laya only | 84% | 71% | 77.3 |
+| MiniLM | 84% | 68% | 75.9 |
+| Larger Laya only | 66% | 71% | 68.5 |
+
+**PRISM uses 0.14**, which splits fewer conversations: 95% same, 82% new. When a message moved to a *related* subject, Gemma stayed on the topic 91% of the time.
+
+### Tests that could follow
+Only the first has been run. Licences are as given on the dataset pages.
 
 | Test | What it has | Good for | Weak point |
 |---|---|---|---|
-| **Joined TopiOCQA** | Unrelated TopiOCQA conversations joined together, so each join is a certain new topic. The method comes from Sinha et al., 2026 | Clear changes of subject. We already have the data | The joins are artificial and sudden |
+| **Joined TopiOCQA** (done) | Unrelated TopiOCQA conversations joined together, so each join is a certain new topic. The method comes from Sinha et al., 2026 | Clear changes of subject. We already have the data | The joins are artificial and sudden |
 | **TIAGE** | 500 everyday chats with topic changes marked by people (MIT) | Natural, gradual changes | Chats between two people, not with an assistant. Its annotators agreed only moderately (0.479) |
 | **DialSeg711** | 711 conversations made by joining single-topic dialogues (MIT) | A second set of clear changes | Artificial, and mostly task requests such as bookings |
 | **SuperDialseg** | About 9,500 conversations based on documents (Apache 2.0) | Size | Topics come from document sections, so they may be narrow like TopiOCQA's |
 | **The team's own chats** | Not collected yet | Closest to real use | Needs 5 to 10 chats, labelled by hand |
 
-**The plan for experiment 03:** joined TopiOCQA for clear changes, then TIAGE for natural ones, then the team's own chats.
+**Next:** TIAGE for natural changes, then the team's own chats.
 
-**This is hard for large models too.** On joined TopiOCQA, Sinha et al. report a score for spotting new topics (F1, where 1 is perfect) of 0.695 for GPT-4o, 0.546 for a 12B Gemma 3 chat model and 0.973 for o3. That Gemma is a different model from the embedding model used here. Their results could be compared with ours only if we build the test the same way.
+**This is hard for large models too.** On joined TopiOCQA, Sinha et al. report a score for spotting new topics (F1, where 1 is perfect) of 0.695 for GPT-4o, 0.546 for a 12B Gemma 3 chat model and 0.973 for o3. That Gemma is a different model from the embedding model used here. Our test is built differently, so the scores can't be compared directly.
 
 ## Limits to start with
 
 | Limit | Decides | Value | If it is too high |
 |---|---|---|---|
 | Return limit | Go back to the best old topic? It must also beat the current topic | 0.25 | Misses old topics: at 0.50 only about 2% of returns are right |
-| Stay limit | If not, stay on the current topic? | 0.10 | Calls follow-ups "new": at 0.50 only 3% of "same" messages stay |
+| Stay limit | If not, stay on the current topic? | 0.14 | Calls follow-ups "new": at 0.50 only 3% of "same" messages stay |
 
 If neither is met, PRISM opens a new topic. These are for Gemma only. At a return limit of 0.25, Gemma went back to the right old topic about 67% of the time. The most similar old topic's pages are brought in whatever its score, as long as they fit.
 
@@ -194,7 +209,7 @@ If neither is met, PRISM opens a new topic. These are for Gemma only. At a retur
 - **Better limits don't fix it.** Even at its best limits it stayed behind search.
 - **It costs more** time and memory.
 
-**Where Laya did help:** on our own 124 messages, its follow-up check raised "stay on the topic" from 25 to 30 of 33, mostly on replies like "why?" and "ok do that". Public data didn't confirm this. It is worth testing again on real chats.
+**Where Laya did help:** on our own 124 messages, its follow-up check raised "stay on the topic" from 25 to 30 of 33, mostly on replies like "why?" and "ok do that". Experiments 02 and 03 didn't confirm this.
 
 ## Why Gemma over MiniLM
 - **It finds more of what is needed** when an answer is spread over several chats, which is L3's job in PRISM.
@@ -206,11 +221,11 @@ Likely reasons are its larger size and its separate prompts for questions and do
 MiniLM is still a good choice where speed or memory matters most. The two are about equal at ranking a single topic.
 
 ## Conclusion
-Use Gemma both to find the closest closed topic and to search old pages in L3. Always bring in the most similar topic, so a low score can't hide it. Start the limit for going back to a topic at 0.25: 0.19 finds more real returns, and 0.30 makes fewer wrong ones. Start the limit for staying on a topic at 0.10.
+Use Gemma both to find the closest closed topic and to search old pages in L3. Always bring in the most similar topic, so a low score can't hide it. Start the limit for going back to a topic at 0.25: 0.19 finds more real returns, and 0.30 makes fewer wrong ones. Set the limit for staying on a topic to 0.14.
 
 ## What this doesn't show
 - **Not tested on real users.** TopiOCQA conversations are quiz-like and have few old topics each.
-- **"Same" or "new" topic is unsolved.** Every method was close to guessing on TopiOCQA (0.43 to 0.57).
+- **Gradual topic changes are unsolved.** Clear changes work, but every method was close to guessing when the new subject was related (0.43 to 0.57).
 - **Many returns made are wrong.** At 0.19, 96 of Gemma's 274 returns were right; at 0.30, 66 of 136.
 - **Answers weren't checked,** only whether the right topic or chat was found.
 - **Topic cards were stand-ins:** the article title and the start of its text.
@@ -220,6 +235,7 @@ Use Gemma both to find the closest closed topic and to search old pages in L3. A
 ```
 python research/01-topic-picking/analyse.py
 python research/02-embedding-models/analyse.py
+python research/03-new-or-same-topic/analyse.py
 ```
 Times and memory were recorded during the runs and aren't recalculated.
 

@@ -15,7 +15,7 @@ import re
 
 from .models import Message, PageBlock, Topic
 from .deciders.interfaces import SegmentDecision
-from .storage import L1, L1FullError, L2, L3, PageTable, StorageProtocol, Store, TopicTable, reset_all
+from .storage import L1, L1FullError, L2, L3, PageTable, StorageProtocol, Store, TopicIndex, TopicTable, reset_all
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,7 @@ class ContextManager:
         max_hits: int = 3,                 # with L3: most pages a search may select
         min_score: float = 0.3,            # with L3: lowest similarity that counts as a match
         retrieval_budget: float = 0.35,    # with L3: share of L1 that selected pages may use
+        topic_index: TopicIndex | None = None,  # embeddings of the topic cards; share it with the deciders
         store: Store | None = None,        # saves the conversation; an existing one is restored
     ):
         self.l1, self.l2, self.l3 = l1, l2, l3
@@ -78,6 +79,7 @@ class ContextManager:
         self._moved_this_turn: set[int] = set()
         self.events: list[str] = []
         self.store = store
+        self.topic_index = topic_index
         self.save_error: str | None = None     # why the last save failed, or None
         self._closed = False
         if store is not None:
@@ -213,6 +215,11 @@ class ContextManager:
                 # The next start notices the old entries and rebuilds the index.
                 self.l3 = None
                 self._log(f"L3 could not be cleared, so search is off until a restart: {exc}")
+        if self.topic_index is not None:
+            try:
+                self.topic_index.clear()
+            except Exception as exc:               # harmless: old entries no longer match any card
+                self._log(f"topic embeddings could not be cleared: {exc}")
         for part in (self.l1, self.l2, self.topics, self.page_table, self._tail, self._moved_this_turn):
             part.clear()
         self._next_seq, self._open_seq = 0, None
@@ -336,6 +343,18 @@ class ContextManager:
         topic.card = self.card_writer.write(topic.card, new_pages)
         if topic.page_seqs:
             topic.card.covered_through = max(topic.page_seqs)
+        self._index_topics([topic])
+
+    def _index_topics(self, topics: list[Topic], only: bool = False) -> None:
+        """Embed cards that changed. With `only`, also forget every other topic.
+        A problem here never fails the turn: the search tries again when it needs the card."""
+        if self.topic_index is not None:
+            try:
+                count = self.topic_index.sync(topics) if only else self.topic_index.update(topics)
+                if count:
+                    self._log(f"embedded {count} topic card{'s' if count > 1 else ''}")
+            except Exception as exc:
+                self._log(f"topic cards could not be embedded: {exc}")
 
     # ================================================================ saving
 
@@ -380,6 +399,8 @@ class ContextManager:
                     self._write_card(topic)        # the program stopped before this card was written
                 except Exception as exc:
                     self._log(f"card of topic {topic.id} is still outdated: {exc}")
+        # Only topics that have closed at least once have a real card.
+        self._index_topics([t for t in self.topics.all() if t.card.covered_through >= 0], only=True)
         if meta:
             self._save()
 

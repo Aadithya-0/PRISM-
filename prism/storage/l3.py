@@ -99,6 +99,7 @@ class L3:
 
     In memory by default. To keep the index on disk next to a Store:
         L3(path=store.l3_path, collection=store.l3_collection)
+    The default embedder is MiniLM. EmbeddingGemma finds more: L3(embedder=GemmaEmbedder())
     """
 
     def __init__(self, embedder: Embedder | None = None, chunk_size: int = 400, chunk_overlap: int = 80,
@@ -210,12 +211,14 @@ class L3:
             seqs = np.array([m["seq"] for m in data["metadatas"]])
             self._index = (seqs, self._unit(np.asarray(data["embeddings"], dtype=float)))
         if self._last_query is None or self._last_query[0] != query:
-            # The embedding model reads about 256 tokens, so a long query is searched in pieces.
+            # MiniLM reads about 256 tokens, so a long query is searched in pieces.
             pieces = [query]
             if len(query) > MAX_QUERY_CHARS:
                 step = self.chunk_size - self.chunk_overlap
                 pieces = [query[i:i + self.chunk_size] for i in range(0, len(query) - self.chunk_overlap, step)]
-            self._last_query = (query, self._embed(pieces))
+            # Some models, such as EmbeddingGemma, embed a question differently from a document.
+            embed = getattr(self._embedder, "embed_query", self._embedder)
+            self._last_query = (query, [[float(x) for x in vector] for vector in embed(pieces)])
         seqs, vectors = self._index
         # a chunk's score is its best match with any piece of the query
         scores = (vectors @ self._unit(np.asarray(self._last_query[1], dtype=float)).T).max(axis=1)

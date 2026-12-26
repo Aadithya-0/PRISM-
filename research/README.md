@@ -2,7 +2,7 @@
 
 Why PRISM works the way it does: what we tested, what we measured and what we decided.
 
-**Start here:** [Why PRISM should use Gemma search](why-gemma-search.md), a summary of experiments 01 and 02.
+**Start here:** [Why PRISM should use Gemma search](why-gemma-search.md), a summary of experiments 01 to 03.
 
 ## Experiments
 
@@ -10,7 +10,7 @@ Why PRISM works the way it does: what we tested, what we measured and what we de
 |---|---|---|---|
 | [01](01-topic-picking/report.md) | Using search, not Laya, to find old topics | How should PRISM decide between an old, the same and a new topic? | Done, small set. Laya's follow-up gain was not confirmed by 02 |
 | [02](02-embedding-models/report.md) | Which embedding model does the searching, and whether Laya is needed | MiniLM or EmbeddingGemma, and does Laya add anything, on public conversations? | Done, public data |
-| 03 | Which limits separate the same topic from a new one | Can PRISM spot a new topic, using joined TopiOCQA conversations and TIAGE? | Planned |
+| [03](03-new-or-same-topic/report.md) | The limit that separates the same topic from a new one, and leaving Laya out | Can PRISM spot a clear change of topic, using joined TopiOCQA conversations? | Done. TIAGE (gradual changes) not run yet |
 
 ## What each test is good for
 
@@ -19,19 +19,22 @@ Why PRISM works the way it does: what we tested, what we measured and what we de
 | TopiOCQA | Good | Weak: "new" topics are often closely related |
 | LongMemEval | Good, in long histories | Not tested |
 | Our own 124 messages | Fair, small | Fair, small |
-| Joined TopiOCQA, TIAGE (planned) | Not their purpose | Made for this |
+| Joined TopiOCQA | Not its purpose | Good for clear changes |
+| TIAGE (not run yet) | Not its purpose | Made for gradual changes |
 
 ## Decisions
 
 | Date | Decision | Evidence | Status |
 |---|---|---|---|
-| 2026-12-26 | Pick old topics by topic card similarity, not Laya | 01, 02 | Proposed, not built |
-| 2026-12-26 | Use EmbeddingGemma instead of MiniLM, with its own limits (start at 0.25 to return, 0.10 to stay) | 02 | Proposed, not built |
-| 2026-12-26 | Keep Laya for follow-ups | 01 | Withdrawn: 02 found no gain |
+| 2026-12-26 | Pick old topics by topic card similarity, not Laya | 01, 02 | Built on branch `gemma-search` |
+| 2026-12-26 | Use EmbeddingGemma instead of MiniLM, with its own limits (start at 0.25 to return, 0.10 to stay) | 02 | Built on branch `gemma-search`; stay limit replaced below |
+| 2026-12-26 | Keep Laya for follow-ups | 01 | Withdrawn: 02 and 03 found no gain |
+| 2026-12-26 | Raise the stay limit from 0.10 to 0.14 | 03 | Built on branch `gemma-search` |
+| 2026-12-26 | Don't add Laya or a pointing-word rule for same or new | 03 | Decided: no clear gain |
 
 ## Open questions
 
-- How to detect a new topic. No method could do it on TopiOCQA. Planned as experiment 03, plus 5 to 10 labelled chats from the team.
+- How to handle gradual topic changes. Clear changes work (03), small steps mostly stay on the same topic. Next: TIAGE, plus 5 to 10 labelled chats from the team.
 - Whether better retrieval gives better answers. Needs a real model (LongMemEval answers).
 
 ## Rules for this folder

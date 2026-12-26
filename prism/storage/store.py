@@ -81,6 +81,11 @@ class Store:
         return f"l3-{self.conversation_id}"
 
     # ---- write ----
+    @property
+    def topics_collection(self) -> str:
+        """Collection name for TopicIndex."""
+        return f"topics-{self.conversation_id}"
+
     def save(self, pages: Iterable[PageBlock], topics: Iterable[Topic], meta: dict[str, Any]) -> None:
         """Write everything that changed since the last save, all or nothing."""
         new_pages, new_topics = {}, {}
@@ -203,7 +208,7 @@ def reset_all(data_dir: str | Path = DEFAULT_DATA_DIR, backup: bool = True, skip
         for s in stores:
             s.clear()
         if stores and Path(stores[0].l3_path).exists():
-            delete_collections(stores[0].l3_path, [s.l3_collection for s in stores])
+            delete_collections(stores[0].l3_path, [name for s in stores for name in (s.l3_collection, s.topics_collection)])
         return saved
     finally:
         for s in stores:

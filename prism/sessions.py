@@ -103,7 +103,7 @@ class SessionManager:
             saved = store.backup() if backup and not store.is_empty() else None
             store.clear()
             if Path(store.l3_path).exists():
-                delete_collections(store.l3_path, [store.l3_collection])
+                delete_collections(store.l3_path, [store.l3_collection, store.topics_collection])
         store.path.unlink()
         with self._titles() as db:
             db.execute("DELETE FROM titles WHERE id = ?", (cid,))

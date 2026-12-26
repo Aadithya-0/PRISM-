@@ -1,6 +1,7 @@
-"""Check L3 retrieval with the real MiniLM model.
+"""Check L3 retrieval with a real model, at several values of min_score.
 
-    python -B tests/l3_eval.py
+    python -B tests/l3_eval.py             MiniLM
+    python -B tests/l3_eval.py --gemma     EmbeddingGemma
 
 Cards say nothing and the router scores every topic 0, so only L3 can find the answers.
 """
@@ -9,7 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from prism import (ContextManager, L1, L2, L3, PageTable, SegmentDecision, TopicCard, TopicTable)  # noqa: E402
+from prism import (ContextManager, GemmaEmbedder, L1, L2, L3, PageTable, SegmentDecision, TopicCard, TopicTable)  # noqa: E402
 
 # (user message, reply). Each becomes its own closed page, in this order.
 PAGES = [
@@ -49,11 +50,11 @@ class NoCards:
         return TopicCard(label="Something")
 
 
-def ask(question: str, l3: L3) -> list[int]:
+def ask(question: str, l3: L3, min_score: float) -> list[int]:
     """Pages L3 selected for one question, in a fresh conversation."""
     m = ContextManager(l1=L1(2000), l2=L2(), topics=TopicTable(), page_table=PageTable(),
                        segmenter=NewTopicEachTime(), router=NoScores(), card_writer=NoCards(), l3=l3,
-                       protect_recent_pages=0)
+                       protect_recent_pages=0, min_score=min_score)
     for user, reply in PAGES:
         m.prepare_context(user)
         m.record_reply(reply)
@@ -62,27 +63,28 @@ def ask(question: str, l3: L3) -> list[int]:
 
 
 def main() -> int:
-    from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
+    if "--gemma" in sys.argv:
+        embedder = GemmaEmbedder()             # remembers texts by itself
+    else:
+        from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 
-    model, cache = DefaultEmbeddingFunction(), {}
+        model, cache = DefaultEmbeddingFunction(), {}
 
-    def embedder(texts):                       # the same pages are indexed for every question
-        for t in texts:
-            if t not in cache:
-                cache[t] = model([t])[0]
-        return [cache[t] for t in texts]
+        def embedder(texts):                   # the same pages are indexed for every question
+            for t in texts:
+                if t not in cache:
+                    cache[t] = model([t])[0]
+            return [cache[t] for t in texts]
 
-    found = first = extra = wrong = 0
-    for question, want in QUESTIONS:
-        got = ask(question, L3(embedder=embedder))
-        found, first, extra = found + (want in got), first + (got[:1] == [want]), extra + len(set(got) - {want})
-        print(f"{'ok   ' if want in got else 'MISS '} want {want} got {got} | {question}")
-    for message in UNRELATED:
-        got = ask(message, L3(embedder=embedder))
-        wrong += bool(got)
-        print(f"{'WRONG' if got else 'ok   '} want nothing got {got} | {message}")
-    print(f"answer page found {found}/{len(QUESTIONS)}, ranked first {first}/{len(QUESTIONS)}, extra pages {extra} | "
-          f"unrelated messages that brought pages in {wrong}/{len(UNRELATED)}")
+    for min_score in (0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5):
+        found = first = extra = wrong = 0
+        for question, want in QUESTIONS:
+            got = ask(question, L3(embedder=embedder), min_score)
+            found, first, extra = found + (want in got), first + (got[:1] == [want]), extra + len(set(got) - {want})
+        for message in UNRELATED:
+            wrong += bool(ask(message, L3(embedder=embedder), min_score))
+        print(f"min_score {min_score:.2f}: answer page found {found}/{len(QUESTIONS)}, ranked first {first}/{len(QUESTIONS)}, "
+              f"extra pages {extra} | unrelated messages that brought pages in {wrong}/{len(UNRELATED)}")
     return 0
 
 

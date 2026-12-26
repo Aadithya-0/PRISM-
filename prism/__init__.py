@@ -7,6 +7,8 @@ from .deciders import (
     KeywordSegmenter,
     LayaRouter,
     LayaSegmenter,
+    SearchRouter,
+    SearchSegmenter,
     GeminiCardWriter,
     LLMCardWriter,
     TopicCardOutput,
@@ -17,6 +19,7 @@ from .deciders import (
     get_shared_router,
     reset_shared_router,
 )
+from .embedding import EmbeddingError, GemmaEmbedder
 from .sessions import SessionInfo, SessionManager
 from .models import Message, PageBlock, Topic, TopicCard, estimate_tokens
 from .deciders.rag import ChunkResult, L4Config, LocalRAG
@@ -28,6 +31,7 @@ from .storage import (
     LocationBook,
     PageTable,
     StorageProtocol,
+    TopicIndex,
     TopicTable,
 )
 
@@ -43,12 +47,17 @@ __all__ = [
     "L2",
     "PageTable",
     "LocationBook",
+    "TopicIndex",
     "TopicTable",
     "StorageProtocol",
     "SegmentDecision",
     "Segmenter",
     "Router",
     "CardWriter",
+    "GemmaEmbedder",
+    "EmbeddingError",
+    "SearchSegmenter",
+    "SearchRouter",
     "LayaSegmenter",
     "LayaRouter",
     "format_topic_card",

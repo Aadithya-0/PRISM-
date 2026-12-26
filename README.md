@@ -473,14 +473,14 @@ An in-memory holding area for pages that were evicted from `L1`. It has no token
 ### `L3` (search index, optional)
 Defined in `prism/storage/l3.py`. L3 is a search index over the original text of closed pages. It holds copies: pages themselves live only in L1 or L2, and L3 never appears in the page table. Pass `l3=L3()` to `ContextManager` to use it. Without it, a wanted topic brings back all its pages, as before.
 
-- **Indexing**: when a page closes, each user message is stored together with its replies, in 400-character chunks. ChromaDB stores them in memory and `all-MiniLM-L6-v2` creates the embeddings. Nothing survives a restart yet.
+- **Indexing**: when a page closes, each user message is stored together with its replies, in 400-character chunks. ChromaDB stores them, on disk when a path is given. The embedding model is `all-MiniLM-L6-v2` unless you pass another, such as `L3(embedder=GemmaEmbedder())`. Changing the model rebuilds a saved index once.
 - **Choosing pages**, in this order:
   1. every page of the most similar topic, whatever its score, as long as it fits below `high_water` with the message and reply. After a return, this is the reopened topic
   2. up to 3 pages (`max_hits`) whose best chunk scores at least `min_score` (0.3), from any topic
   3. pages of other closed topics at or above `needed_threshold`, most probable topic first
   4. older pages of the open topic
 - Steps 2 to 4 share 35% of L1 (`retrieval_budget`). Only the best search hit may go over that.
-- **Long messages**: Laya cannot judge messages over 300 tokens, so the topic stays the same and only the L3 search looks for old pages. The search handles a long message in pieces.
+- **Long messages**: a message over 1,000 characters (300 tokens with Laya) is not used to pick a topic. The topic stays the same and the L3 search looks for old pages. The search handles a long message in pieces.
 - **Bare follow-ups**: with L3 on, messages like "continue" or "ok go on" skip segmentation, routing and search. They keep the pages of the last turn and bring in nothing new.
 - An L3 error is written to `events` and never fails the turn.
 
@@ -525,7 +525,7 @@ sessions.delete(chat_id)                      # keeps a backup
 - Always use the manager returned by `create` or `open`. The previous one is closed and refuses messages, so record a reply before switching.
 - Without a title, a chat is listed by its first message.
 
-Try it: `python chat.py` (add `--gemini` for real replies, `--laya` for Laya). Tests: `python -B -m unittest tests.test_sessions`.
+Try it: `python chat.py`. It uses EmbeddingGemma, which you download once with `python -m prism.embedding`. Add `--gemini` for real replies, `--keywords` to run without the model, or `--laya` for Laya. Tests: `python -B -m unittest tests.test_sessions`.
 
 ---
 
@@ -690,6 +690,26 @@ Defined in [`prism/deciders/fakes.py:L38-L72`](file:///d:/Projects/PRISM/files/p
 4. If a closed topic scores `s >= return_threshold (0.34)` and `s > open_score`, emits `SegmentDecision("return", best_id, best_score)`.
 5. If `open_score >= continue_threshold (0.2)` or `len(msg_words) <= 2` (short replies like "yes", "got it"), emits `SegmentDecision("continue")`.
 6. Otherwise, emits `SegmentDecision("new")`.
+
+#### `SearchSegmenter` and `SearchRouter` (used by the chat)
+Defined in `prism/deciders/search_decider.py`. They compare the message with each topic using EmbeddingGemma (`prism/embedding.py`), the same model L3 can use:
+1. If the most similar closed topic reaches `return_threshold (0.25)` and beats the current topic, emits `return`.
+2. Otherwise, if the message is close enough to the current topic (`stay_threshold (0.14)`), emits `continue`. If not, `new`.
+
+**`TopicIndex`** (`prism/storage/topic_index.py`) keeps the embedding of every topic card, stored under the topic's number. The label, summary, key facts and keywords are embedded together.
+- When a topic closes and its card is summarised again, only that card is embedded again.
+- Each embedding has a fingerprint of its card. The search checks it first, so an outdated embedding is never used.
+- With a path it is saved next to L3, so a restart embeds nothing again. Changing the model rebuilds it.
+- L3 pages don't need this: the text of a closed page never changes.
+
+```python
+gemma = GemmaEmbedder()
+index = TopicIndex(gemma, path=store.l3_path, collection=store.topics_collection)
+manager = ContextManager(..., segmenter=SearchSegmenter(index), router=SearchRouter(index), topic_index=index,
+                         l3=L3(gemma, path=store.l3_path, collection=store.l3_collection), store=store, needed_threshold=0.25)
+```
+
+`SearchRouter` returns the similarities as scores. Use it with `needed_threshold=0.25`. The limits only fit EmbeddingGemma. The tests behind them are in [`research/`](research/README.md).
 
 #### `LayaSegmenter`
 Defined in `prism/deciders/laya_decider.py`. Uses the Laya model (`convaiinnovations/laya`) to answer yes/no (`noul`) questions:

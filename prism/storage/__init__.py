@@ -6,6 +6,7 @@ from .l3 import L3, L3Error
 from .l4 import L4, L4StorageError
 from .page_table import LocationBook, PageTable
 from .store import Store, StoreError, conversations, reset_all
+from .topic_index import TopicIndex
 from .topic_table import TopicTable
 
 __all__ = [
@@ -23,5 +24,6 @@ __all__ = [
     "StoreError",
     "conversations",
     "reset_all",
+    "TopicIndex",
     "TopicTable",
 ]
