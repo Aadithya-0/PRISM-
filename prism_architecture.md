@@ -10,7 +10,7 @@ flowchart TD
     APP --> MSG
 
     %% ───────── STEP 1: SEGMENT ─────────
-    subgraph STEP1["<b>Step 1: _segment(msg)</b> — Same topic, old topic, or new?"]
+    subgraph STEP1["<b>Step 1: _apply_segmentation()</b> — Same topic, old topic, or new?"]
         direction TB
         S_START["Get <b>open_topic</b> from TopicTable<br/>Get <b>closed_topics</b> list<br/>Get <b>_tail</b> (last 4 messages)"]
         S_CALL["<b>Segmenter.decide(</b><br/>open_topic, closed_topics,<br/>recent _tail, new msg<b>)</b><br/>→ SegmentDecision(action, topic_id, confidence)"]
@@ -364,7 +364,7 @@ classDiagram
         move(): The ONLY way pages change layers
         snapshot(): Human-readable L1/L2 overview
         drain_events(): Returns and clears event log
-        _segment(): Step 1 — topic detection
+        _apply_segmentation(): Step 1 — topic detection
         _add_to_open_page(): Step 2 — save message
         _route(): Step 3 — score topic relevance
         _bring_in_needed(): Step 4 — promote from L2
@@ -401,7 +401,7 @@ classDiagram
 | Step | Method | Classes Involved | What Happens |
 |------|--------|------------------|-------------|
 | **Entry** | `prepare_context(user_text)` | `ContextManager`, `Message` | Create a Message from user text |
-| **1** | `_segment(msg)` | `Segmenter`, `TopicTable`, `TopicCard`, `CardWriter` | Decide continue / return / new. Close old topic & write card if switching. Open new page in L1. |
+| **1** | `_apply_segmentation(decision, msg, is_split)` | `Segmenter`, `TopicTable`, `TopicCard`, `CardWriter` | Decide continue / return / new. Close old topic & write card if switching. Open new page in L1. |
 | **2** | `_add_to_open_page(msg)` | `L1`, `PageBlock` | Append message to the open page. If L1 is full, demote victims first. |
 | **3** | `_route(msg)` | `Router`, `TopicTable` | Score all closed topics by relevance. Open topic always gets 1.0. |
 | **4** | `_bring_in_needed(scores)` | `L2` → `L1`, `PageTable`, `TopicTable` | Move pages of high-scoring topics from L2 back to L1, newest first. |

@@ -282,19 +282,6 @@ class ContextManager:
             self._log(f"new topic {topic.id}")
         self._open_page(topic.id)
 
-    def _segment(self, msg: Message) -> None:
-        open_topic = self.topics.open_topic
-        decision = self.segmenter.decide(
-            open_topic, self.topics.closed_topics(), list(self._tail), msg
-        )
-        is_split = (
-            open_topic is not None
-            and decision.action == "continue"
-            and self._open_seq is not None
-            and self.l1.get(self._open_seq).tokens >= self.max_page_tokens
-        )
-        self._apply_segmentation(decision, msg, is_split)
-
     def _open_page(self, topic_id: int) -> None:
         page = PageBlock(seq=self._next_seq, topic_id=topic_id)
         self._next_seq += 1

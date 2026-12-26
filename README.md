@@ -7,6 +7,8 @@
 ---
 
 ## Table of Contents
+- [What we tested and what we found](#what-we-tested-and-what-we-found)
+
 1. [Architectural Overview & Core Invariants](#1-architectural-overview--core-invariants)
 2. [End-to-End Turn Pipeline Flow](#2-end-to-end-turn-pipeline-flow)
 3. [Core Data Models (`prism.models`)](#3-core-data-models-prismmodels)
@@ -21,10 +23,14 @@
    - [L2 (Level 2 Archival Memory)](#l2-level-2-archival-memory)
    - [PageTable (LocationBook)](#pagetable-locationbook)
    - [TopicTable](#topictable)
+   - [L3 (search index)](#l3-search-index-optional)
+   - [Store (saving and starting fresh)](#store-saving-and-starting-fresh-optional)
+   - [SessionManager (several chats)](#sessionmanager-several-chats)
 5. [Cognitive Deciders Subsystem (`prism.deciders`)](#5-cognitive-deciders-subsystem-prismdeciders)
    - [SegmentDecision & Segmenter Protocol](#segmentdecision--segmenter-protocol)
-   - [KeywordSegmenter, LayaSegmenter & JevSegmenter](#keywordsegmenter-layasegmenter--jevsegmenter)
-   - [Router Protocol, KeywordRouter, LayaRouter & JevRouter](#router-protocol-keywordrouter-layarouter--jevrouter)
+   - [KeywordSegmenter & LayaSegmenter](#keywordsegmenter--layasegmenter)
+   - [SearchSegmenter, SearchRouter & TopicIndex (used by the chat)](#searchsegmenter-and-searchrouter-used-by-the-chat)
+   - [Router Protocol, KeywordRouter & LayaRouter](#router-protocol-keywordrouter--layarouter)
    - [CardWriter Protocol, FakeCardWriter & LLMCardWriter](#cardwriter-protocol-fakecardwriter--llmcardwriter)
 6. [Orchestrator: ContextManager (`prism.context_manager`)](#6-orchestrator-contextmanager-prismcontext_manager)
    - [Class Responsibilities & State Attributes](#class-responsibilities--state-attributes)
@@ -38,6 +44,56 @@
    - [Scenario D: High-Water Hysteresis Eviction (`_relieve_pressure`)](#scenario-d-high-water-hysteresis-eviction-_relieve_pressure)
    - [Scenario E: Non-Contiguous Page Rendering with System Gap Markers](#scenario-e-non-contiguous-page-rendering-with-system-gap-markers)
 8. [Comprehensive Class, Method & Attribute Reference Matrix](#8-comprehensive-class-method--attribute-reference-matrix)
+
+---
+
+## What we tested and what we found
+
+The full record, with data, scripts and weaknesses, is in [`research/`](research/README.md). Start with [Why PRISM uses Gemma search](research/why-gemma-search.md).
+
+**What PRISM uses now**
+
+| Part | Choice | Why |
+| :--- | :--- | :--- |
+| Finding an old topic | EmbeddingGemma compares the message with topic cards | Found the right old topic more often than Laya |
+| Finding old pages (L3) | EmbeddingGemma | Found all the needed chats more often than MiniLM |
+| Same or new topic | EmbeddingGemma | Better than Laya and MiniLM when the subject clearly changes |
+| Laya | Off, kept for comparison (`--laya`) | Adding it to Gemma gave no clear gain |
+| MiniLM | Lighter option for L3 (`--keywords` uses it) | About equal at ranking one topic, faster on longer text |
+
+**Finding an old topic.** TopiOCQA, 126 messages that return to an old topic ([experiment 02](research/02-embedding-models/report.md)):
+
+| | Laya | Larger Laya | MiniLM | Gemma |
+| :--- | :--- | :--- | :--- | :--- |
+| Right topic ranked first | 91 | 108 | 118 | **120** |
+
+**Finding old chats in a long history.** LongMemEval, 40 questions with about 50 old chats each (experiment 02):
+
+| | MiniLM | Gemma |
+| :--- | :--- | :--- |
+| All needed chats in the top 5 | 31 | **38** |
+
+**Same or new topic.** 410 test messages from unrelated conversations joined at random, each method at its best limits ([experiment 03](research/03-new-or-same-topic/report.md)):
+
+| | Larger Laya | MiniLM | Small Laya | Gemma |
+| :--- | :--- | :--- | :--- | :--- |
+| Same topic, correct | 66% | 84% | 84% | **89%** |
+| New topic, correct | 71% | 68% | 71% | **88%** |
+
+**The limits, for EmbeddingGemma only**
+
+| Limit | Value | Based on |
+| :--- | :--- | :--- |
+| Go back to an old topic (`return_threshold`) | 0.25 | Experiment 02. A compromise: right old topic about 67% of the time |
+| Stay on the topic (`stay_threshold`) | 0.14 | Experiment 03. 95% of same-topic and 82% of new-topic messages correct |
+| Page search in L3 (`min_score`) | 0.30 | `tests/l3_eval.py --gemma`, only 15 messages: 10 of 10 answer pages found, nothing brought in for 5 unrelated messages |
+
+The most similar old topic is brought in even below these limits, if it fits.
+
+**Not shown yet**
+- **Gradual topic changes:** when a message moved to a related subject, Gemma stayed on the topic 91% of the time.
+- **Real users:** all tests use public data or our own small set.
+- **Better answers:** we checked whether the right topic or page is found, not what a model then answers.
 
 ---
 
@@ -62,6 +118,7 @@ PRISM manages LLM prompt context the same way modern Operating Systems manage ph
    | - Segmenter (Switch/Cont) |       | [L1]: Active RAM (Token Capped prompt)      |
    | - Router    (Relevance)   | <---> | [L2]: Swap Disk (Uncapped word-for-word)    |
    | - CardWriter(Topic Index) |       | [PageTable]: MMU Page Frame Directory       |
+   | - TopicIndex (Card search)|       | [L3]: Search index over closed pages        |
    +---------------------------+       | [TopicTable]: Process / Thread Group Table  |
                                        +---------------------------------------------+
 ```
@@ -107,7 +164,7 @@ Every conversational interaction passes through two entry points in [`ContextMan
 flowchart TD
     START(["User input: user_text"]) --> PREPARE["ContextManager.prepare_context(user_text)"]
     
-    subgraph S1 ["Step 1: Segmentation (_segment / _apply_segmentation)"]
+    subgraph S1 ["Step 1: Segmentation (_apply_segmentation)"]
         DECIDE["Segmenter.decide(open_topic, closed_topics, _tail, msg)"]
         ACTION{"action?"}
         DECIDE --> ACTION
@@ -290,7 +347,7 @@ def as_text(self) -> str:
   - `entities` = `["Kerala", "Alappuzha"]`
   - Calling `card.as_text()` yields:  
     `"Kerala Backwaters | Planned trip in December. | User traveling in Dec | Kerala | Alappuzha"`
-  - *Outcome*: This condensed string is passed to `KeywordRouter` or `JevRouter` to calculate cosine or lexical similarity against a new incoming user query without loading the raw conversational transcripts into memory.
+  - *Outcome*: This condensed string is passed to `SearchRouter` (similarity in meaning) or `KeywordRouter` (shared words) to score it against a new incoming user query without loading the raw conversational transcripts into memory.
 
 ---
 
@@ -629,14 +686,14 @@ classDiagram
         +str model
         +score(...) dict~int, float~
     }
-    class JevSegmenter {
-        +JevClient client
-        +float min_confidence
+    class SearchSegmenter {
+        +TopicIndex index
         +float return_threshold
+        +float stay_threshold
         +decide(...) SegmentDecision
     }
-    class JevRouter {
-        +JevClient client
+    class SearchRouter {
+        +TopicIndex index
         +score(...) dict~int, float~
     }
     class LLMCardWriter {
@@ -645,10 +702,10 @@ classDiagram
     }
     Segmenter <|.. KeywordSegmenter
     Segmenter <|.. LayaSegmenter
-    Segmenter <|.. JevSegmenter
+    Segmenter <|.. SearchSegmenter
     Router <|.. KeywordRouter
     Router <|.. LayaRouter
-    Router <|.. JevRouter
+    Router <|.. SearchRouter
     CardWriter <|.. FakeCardWriter
     CardWriter <|.. LLMCardWriter
 ```
@@ -680,7 +737,7 @@ class Segmenter(Protocol):
 
 ---
 
-### `KeywordSegmenter`, `LayaSegmenter` & `JevSegmenter`
+### `KeywordSegmenter` & `LayaSegmenter`
 
 #### `KeywordSegmenter`
 Defined in [`prism/deciders/fakes.py:L38-L72`](file:///d:/Projects/PRISM/files/prism/deciders/fakes.py#L38-L72). Fast, zero-dependency offline implementation based on vocabulary overlap:
@@ -718,12 +775,9 @@ Defined in `prism/deciders/laya_decider.py`. Uses the Laya model (`convaiinnovat
 
 The thresholds were chosen on the "tune" messages in `tests/laya_eval.py`. Run that file to measure accuracy again after any change.
 
-#### `JevSegmenter`
-Defined in [`prism/deciders/jev.py:L31-L76`](file:///d:/Projects/PRISM/files/prism/deciders/jev.py#L31-L76). Placeholder decider for TypeSafe AI's early-access Jev API.
-
 ---
 
-### `Router` Protocol, `KeywordRouter`, `LayaRouter` & `JevRouter`
+### `Router` Protocol, `KeywordRouter` & `LayaRouter`
 Defined in [`prism/deciders/interfaces.py:L28-L37`](file:///d:/Projects/PRISM/files/prism/deciders/interfaces.py#L28-L37).
 
 #### `Router` Signature
@@ -746,12 +800,6 @@ Computes `min(1.0, 2 * overlap(msg_words, words(topic.card.as_text())))`.
 Defined in `prism/deciders/laya_decider.py`. Returns `{topic_id: probability}` for the closed topics, reusing the segmenter's answers from the same turn. Use it with `needed_threshold=0.4`.
 
 On a CPU, Laya takes roughly a second per topic for each message. A GPU is much faster.
-
-#### `JevRouter`
-Defined in [`prism/deciders/jev.py:L78-L102`](file:///d:/Projects/PRISM/files/prism/deciders/jev.py#L78-L102).  
-Constructs parallel `Noul` questions for each closed topic:  
-`"The newest user message needs information from this earlier topic: <card text>"`  
-Jev evaluates the truth probability directly in single-digit milliseconds.
 
 ---
 
@@ -798,7 +846,7 @@ classDiagram
         +int _next_seq
         +int _open_seq
         +dict~int, float~ _last_scores
-        +list~int~ _last_wanted
+        +list~int~ _last_needed
         +set~int~ _moved_this_turn
         +list~str~ events
         +open_seq int
@@ -809,7 +857,6 @@ classDiagram
         +snapshot() str
         +drain_events() list~str~
         -_apply_segmentation(decision, msg, is_split) void
-        -_segment(msg) void
         -_open_page(topic_id) void
         -_close_current_topic() void
         -_add_to_open_page(msg, is_reply) void
@@ -849,7 +896,7 @@ classDiagram
 - `_next_seq` (`int`, Initial: `0`): Monotonically increasing sequence generator for page blocks.
 - `_open_seq` (`int | None`, Initial: `None`): Sequence ID of the page currently open for appending messages.
 - `_last_scores` (`dict[int, float]`): Router relevance scores cached from the most recent turn.
-- `_last_wanted` (`list[int]`): List of topic IDs that qualified as wanted on the most recent turn.
+- `_last_needed` (`list[int]`): Pages needed for the most recent turn, most important first.
 - `_moved_this_turn` (`set[int]`): Tracks page sequence IDs transferred during the current turn to prevent thrashing.
 - `events` (`list[str]`): Chronological audit log of system transitions (`"new topic"`, `"move page"`, etc.).
 

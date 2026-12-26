@@ -22,8 +22,8 @@
    - [TopicTable](#topictable)
 5. [Cognitive Deciders Subsystem (`prism.deciders`)](#5-cognitive-deciders-subsystem-prismdeciders)
    - [SegmentDecision & Segmenter Protocol](#segmentdecision--segmenter-protocol)
-   - [KeywordSegmenter & JevSegmenter](#keywordsegmenter--jevsegmenter)
-   - [Router Protocol, KeywordRouter & JevRouter](#router-protocol-keywordrouter--jevrouter)
+   - [KeywordSegmenter](#keywordsegmenter)
+   - [Router Protocol & KeywordRouter](#router-protocol--keywordrouter)
    - [CardWriter Protocol, FakeCardWriter & LLMCardWriter](#cardwriter-protocol-fakecardwriter--llmcardwriter)
 6. [Orchestrator: ContextManager (`prism.context_manager`)](#6-orchestrator-contextmanager-prismcontext_manager)
    - [Class Responsibilities & State Attributes](#class-responsibilities--state-attributes)
@@ -106,7 +106,7 @@ Every conversational interaction passes through two entry points in [`ContextMan
 flowchart TD
     START(["User input: user_text"]) --> PREPARE["ContextManager.prepare_context(user_text)"]
     
-    subgraph S1 ["Step 1: Segmentation (_segment / _apply_segmentation)"]
+    subgraph S1 ["Step 1: Segmentation (_apply_segmentation)"]
         DECIDE["Segmenter.decide(open_topic, closed_topics, _tail, msg)"]
         ACTION{"action?"}
         DECIDE --> ACTION
@@ -289,7 +289,7 @@ def as_text(self) -> str:
   - `entities` = `["Kerala", "Alappuzha"]`
   - Calling `card.as_text()` yields:  
     `"Kerala Backwaters | Planned trip in December. | User traveling in Dec | Kerala | Alappuzha"`
-  - *Outcome*: This condensed string is passed to `KeywordRouter` or `JevRouter` to calculate cosine or lexical similarity against a new incoming user query without loading the raw conversational transcripts into memory.
+  - *Outcome*: This condensed string is passed to `KeywordRouter` to calculate lexical similarity against a new incoming user query without loading the raw conversational transcripts into memory.
 
 ---
 
@@ -559,24 +559,12 @@ classDiagram
     class FakeCardWriter {
         +write(...) TopicCard
     }
-    class JevSegmenter {
-        +JevClient client
-        +float min_confidence
-        +float return_threshold
-        +decide(...) SegmentDecision
-    }
-    class JevRouter {
-        +JevClient client
-        +score(...) dict~int, float~
-    }
     class LLMCardWriter {
         +write(...) TopicCard
         +_call_llm(prompt) str
     }
     Segmenter <|.. KeywordSegmenter
-    Segmenter <|.. JevSegmenter
     Router <|.. KeywordRouter
-    Router <|.. JevRouter
     CardWriter <|.. FakeCardWriter
     CardWriter <|.. LLMCardWriter
 ```
@@ -608,9 +596,7 @@ class Segmenter(Protocol):
 
 ---
 
-### `KeywordSegmenter` & `JevSegmenter`
-
-#### `KeywordSegmenter`
+### `KeywordSegmenter`
 Defined in [`prism/deciders/fakes.py:L38-L72`](file:///d:/Projects/PRISM/files/prism/deciders/fakes.py#L38-L72). Fast, zero-dependency offline implementation based on vocabulary overlap:
 1. Filters out English stopwords (e.g. `the`, `and`, `with`, `about`).
 2. Computes the word overlap between `new_msg` and the current topic (`open_score`).
@@ -619,12 +605,9 @@ Defined in [`prism/deciders/fakes.py:L38-L72`](file:///d:/Projects/PRISM/files/p
 5. If `open_score >= continue_threshold (0.2)` or `len(msg_words) <= 2` (short replies like "yes", "got it"), emits `SegmentDecision("continue")`.
 6. Otherwise, emits `SegmentDecision("new")`.
 
-#### `JevSegmenter`
-Defined in [`prism/deciders/jev.py:L31-L76`](file:///d:/Projects/PRISM/files/prism/deciders/jev.py#L31-L76). Production implementation using TypeSafe AI's Jev API. Formulates a single fast `Choice` question with up to 255 options (`"continue"`, `"new"`, and `"return:<id>"` for each closed topic). If model confidence is below `min_confidence (0.6)`, it defaults safely to `"continue"`.
-
 ---
 
-### `Router` Protocol, `KeywordRouter` & `JevRouter`
+### `Router` Protocol & `KeywordRouter`
 Defined in [`prism/deciders/interfaces.py:L28-L37`](file:///d:/Projects/PRISM/files/prism/deciders/interfaces.py#L28-L37).
 
 #### `Router` Signature
@@ -642,12 +625,6 @@ Returns a mapping of `{topic_id: probability_needed}` where probability is betwe
 #### `KeywordRouter`
 Defined in [`prism/deciders/fakes.py:L74-L83`](file:///d:/Projects/PRISM/files/prism/deciders/fakes.py#L74-L83).  
 Computes `min(1.0, 2 * overlap(msg_words, words(topic.card.as_text())))`.
-
-#### `JevRouter`
-Defined in [`prism/deciders/jev.py:L78-L102`](file:///d:/Projects/PRISM/files/prism/deciders/jev.py#L78-L102).  
-Constructs parallel `Noul` questions for each closed topic:  
-`"The newest user message needs information from this earlier topic: <card text>"`  
-Jev evaluates the truth probability directly in single-digit milliseconds.
 
 ---
 
@@ -694,7 +671,7 @@ classDiagram
         +int _next_seq
         +int _open_seq
         +dict~int, float~ _last_scores
-        +list~int~ _last_wanted
+        +list~int~ _last_needed
         +set~int~ _moved_this_turn
         +list~str~ events
         +open_seq int
@@ -705,7 +682,6 @@ classDiagram
         +snapshot() str
         +drain_events() list~str~
         -_apply_segmentation(decision, msg, is_split) void
-        -_segment(msg) void
         -_open_page(topic_id) void
         -_close_current_topic() void
         -_add_to_open_page(msg, is_reply) void
@@ -745,7 +721,7 @@ classDiagram
 - `_next_seq` (`int`, Initial: `0`): Monotonically increasing sequence generator for page blocks.
 - `_open_seq` (`int | None`, Initial: `None`): Sequence ID of the page currently open for appending messages.
 - `_last_scores` (`dict[int, float]`): Router relevance scores cached from the most recent turn.
-- `_last_wanted` (`list[int]`): List of topic IDs that qualified as wanted on the most recent turn.
+- `_last_needed` (`list[int]`): Pages needed for the most recent turn, most important first.
 - `_moved_this_turn` (`set[int]`): Tracks page sequence IDs transferred during the current turn to prevent thrashing.
 - `events` (`list[str]`): Chronological audit log of system transitions (`"new topic"`, `"move page"`, etc.).
 
