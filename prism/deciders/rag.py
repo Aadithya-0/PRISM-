@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, Sequence
 
+from ..readers import ReaderError, load_source as _reader_load_source
 from ..storage.l4 import L4, L4StorageError
 
 
@@ -63,24 +64,10 @@ class GenerationProvider(Protocol):
 
 
 def _load_source(file_path: Path) -> list[tuple[str, int | None]]:
-    if not file_path.exists():
-        raise SourceDocumentError(f"Source file does not exist: {file_path}")
-    if not file_path.is_file():
-        raise SourceDocumentError(f"Source path is not a file: {file_path}")
-    suffix = file_path.suffix.lower()
     try:
-        if suffix == ".pdf":
-            from pypdf import PdfReader
-
-            return [
-                (page.extract_text() or "", index + 1)
-                for index, page in enumerate(PdfReader(str(file_path)).pages)
-            ]
-        if suffix in {".txt", ".md"}:
-            return [(file_path.read_text(encoding="utf-8"), None)]
-    except Exception as exc:
-        raise SourceDocumentError(f"Could not parse {file_path}: {exc}") from exc
-    raise SourceDocumentError(f"Unsupported document type: {suffix or '(none)'}")
+        return _reader_load_source(file_path)
+    except ReaderError as exc:
+        raise SourceDocumentError(str(exc)) from exc
 
 
 def _split_text(text: str, size: int, overlap: int) -> list[str]:

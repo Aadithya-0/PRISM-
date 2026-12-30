@@ -209,10 +209,14 @@ class TerminalChatTests(SessionCase):
             raise RuntimeError("no network")
         out = self.run_chat("/open 9", "/open x", "/nonsense", "x" * 5000, "mango", reply=broken)
         self.assertEqual(out.count("Use a number from /chats"), 2)
-        self.assertIn("too long", out)
+        self.assertNotIn("That message is too long", out)
         self.assertIn("Your message is saved, but there is no reply: no network", out)
+        current = self.s.open(self.s.list()[0].id)
+        self.assertEqual(current.store._db.execute("SELECT COUNT(*) FROM pastes").fetchone()[0], 1)
         self.run_chat("apple")
-        self.assertEqual(text_of(self.s.open(self.s.list()[0].id))[:2], ["mango", "apple"])
+        saved = text_of(self.s.open(self.s.list()[0].id))
+        self.assertTrue(saved[0].startswith("[pasted text "))
+        self.assertEqual(saved[1:3], ["mango", "apple"])
 
     def test_offline_mode_saves_no_fake_reply(self):
         out = self.run_chat("mango", "apple mango", reply=offline_reply)

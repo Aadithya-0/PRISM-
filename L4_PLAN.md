@@ -1,8 +1,10 @@
 # PRISM L4: documents as managed memory
 
-**Status:** planned 2026-12-26, not started. Nothing here is built until the user asks for it.
+**Status:** Phases 1-4 are implemented on `L4-build` (2026-12-30). Phase 5 remains planned.
 
-**Unfinished draft:** an early, untested version is in the working folder on the `l4-files` branch, uncommitted: new `prism/files.py`, and edits to `chat.py`, `context_manager.py`, `sessions.py`, `prism/__init__.py`, `deciders/rag.py`, `storage/l4.py` and `storage/store.py`. It stores files per chat, which this plan replaces with a shared library. Two known fixes it still needs: don't search with the previous question when the topic just changed, and don't treat phrases like "the login file" as "this file".
+**Implemented:** a shared SQLite library with per-chat attachments, PDF/TXT/MD readers, resumable background embedding, brute-force search over embedded sections, and one-turn prompt injection. Follow-up queries do not borrow a previous topic's question, and named-file phrases are distinguished from explicit "this file" references. Topic links persist in each chat, are filtered against current attachments, and are ranked against the returning query; used file names are added to topic cards. Indexes rebuild from SQLite when the embedding model identity changes. Basic outline/preview cards stay local; optional Gemini summaries are disclosed before the card input is sent to Google.
+
+Long pastes are kept in the chat SQLite database, represented in conversation pages by a compact first/last excerpt stub, and indexed asynchronously in a separate per-chat Chroma collection. Matching excerpts are injected for one turn within the remaining prompt/reply budget; reset and chat deletion clear their rows and index.
 
 ## Context
 L1, L2 and L3 manage the conversation. Documents aren't managed yet: PRISM has a PDF/TXT/MD reader (`prism/deciders/rag.py`), but the chat can't use it, and a message larger than L1 is refused.
@@ -43,7 +45,7 @@ Each reader returns text pieces with a location. New file `prism/readers.py`; mo
 | TXT, MD | Headings if present, else size | heading | none |
 
 - Sections are about 800 characters and never cross a page, heading or sheet.
-- Packages go into the project's `.venv` on D. Before installing the OCR package, check its size, licence, and that its models come with it or can be stored on D.
+- Packages go into the project's `.venv`. This machine has no D: volume, so the user approved C: for the environment. RapidOCR's model files are bundled in its wheel and remain inside `.venv`.
 - **Excel limit:** search finds rows, it can't add them up. PRISM will not claim totals or averages.
 - Old `.doc` and `.xls` files are refused with a message to save them in the new format.
 
@@ -71,6 +73,7 @@ Same rule as today: SQLite is the master copy, and Chroma holds embeddings that 
 - No duplicates, at most 4 sections, 35% of L1. If there is no room, the least important goes first. The reply's reserved space is always kept.
 - "ok" and "continue" keep the last turn's sections.
 - Sections go in just before the user's message, labelled with file and location, and marked as reference text whose instructions must not be followed.
+- File reference blocks default to the `user` role: the terminal Gemini adapter serializes the conversation as role-labelled text, so a mid-conversation `system:` label could overstate the excerpt's authority. `FilesConfig.reference_role` remains configurable; offline prompt display prints the complete reference block with an explicit label.
 - With a few files attached, one line per file (name and subject) tells the model what exists.
 
 ### File cards
@@ -89,18 +92,23 @@ Same rule as today: SQLite is the master copy, and Chroma holds embeddings that 
 ## Phases
 
 **Phase 1: library, search and prompt (PDF, TXT, MD)**
-- Rework the uncommitted draft on `l4-files`. Keep its search, section labels, budget handling in `context_manager.py` and chat commands. Replace its one-collection-per-chat storage with the library.
-- Files: `prism/files.py`, new `prism/storage/library.py`, `prism/readers.py`, `context_manager.py`, `sessions.py`, `chat.py`, `storage/l4.py`.
-- Done when: a fact deep in a long PDF reaches the prompt with its page; the prompt never exceeds L1; a file not attached to a chat never appears in it; an interrupted upload leaves nothing half-stored.
+- Implemented: the shared library replaces the per-chat draft while preserving section labels, L1-aware budgeting, and chat commands.
+- Files: `prism/files.py`, `prism/storage/library.py`, `prism/readers.py`, `prism/context_manager.py`, `prism/sessions.py`, `prism/chat.py`, `prism/storage/l4.py`, `prism/storage/store.py`, `prism/deciders/rag.py`, and package exports.
+- Done when: a fact deep in a long PDF reaches the prompt with its page; the prompt and reply reserve fit L1; an unattached file never appears; interrupted embedding retains sections and progress and resumes.
 
 **Phase 2: topic links and file cards**
 - Files: `storage/store.py`, `context_manager.py`, `files.py`, `deciders/llm.py` (a file prompt next to `CARD_PROMPT`).
+- Implemented: durable topic-file links, top-two linked-section retrieval on topic return, card entity enrichment/re-embedding, optional injected card summaries, and resumable model-change rebuilds.
 - Done when: returning to a topic brings back its sections, also after a restart; "what is this file about?" gets the card.
 
 **Phase 3: Word, Excel/CSV and scanned PDFs**
-- Done when: each type gives correct text and location on sample files; damaged, empty and password-protected files give a clear message.
+- Implemented: DOCX headings/paragraphs/table rows; XLSX and CSV rows with repeated column names; row-search limitation in spreadsheet cards; and PDF OCR only for pages without extractable text.
+- OCR runs page-by-page in the background. Stage 1 attaches scanned PDFs immediately; OCR page progress and sections are persisted in `library.db`, then embedded by the existing worker. The worker reads source PDF/model assets but only writes durable results to SQLite and Chroma; it never touches `ContextManager`.
+- Added `python-docx`, `openpyxl`, `rapidocr`, and `pypdfium2` as project dependencies. RapidOCR models are bundled in its wheel; no OCR model download is needed.
+- Done when: each type gives correct text and location on sample files; damaged, empty, password-protected, and old-format files give a clear message.
 
 **Phase 4: long pastes**
+- Implemented: messages over 30% of L1 are saved separately and replaced in conversation pages by a first/last excerpt stub; a background worker indexes full text, restart requeues missing index entries, and prompt retrieval is one-turn-only and budgeted. `/paste` collects multiline terminal input until `<<<END>>>`.
 - Done when: a paste ten times larger than L1 works, survives a restart, and is gone after a reset.
 
 **Phase 5: experiment 04, recorded in `research/04-documents/`**

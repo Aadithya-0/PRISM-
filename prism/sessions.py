@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .context_manager import ContextManager
+from .files import FileManager
 from .storage import L3, Store, conversations
 from .storage.l3 import delete_collections
 from .storage.store import DEFAULT_DATA_DIR
@@ -40,12 +41,13 @@ class SessionManager:
     """
 
     def __init__(self, build: Callable[..., ContextManager], data_dir: str | Path = DEFAULT_DATA_DIR,
-                 use_l3: bool = True, embedder: Any = None):
+                 use_l3: bool = True, embedder: Any = None, files: FileManager | None = None):
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         self._build = build
         self._use_l3 = use_l3
         self._embedder = embedder
+        self.files = files
         self.current: ContextManager | None = None
         self.current_id: str | None = None
         with self._titles() as db:
@@ -103,8 +105,13 @@ class SessionManager:
             saved = store.backup() if backup and not store.is_empty() else None
             store.clear()
             if Path(store.l3_path).exists():
-                delete_collections(store.l3_path, [store.l3_collection, store.topics_collection])
+                delete_collections(
+                    store.l3_path,
+                    [store.l3_collection, store.topics_collection, store.paste_collection],
+                )
         store.path.unlink()
+        if self.files is not None:
+            self.files.detach_all_for_chat(cid)
         with self._titles() as db:
             db.execute("DELETE FROM titles WHERE id = ?", (cid,))
         return saved
@@ -114,7 +121,11 @@ class SessionManager:
         """Open the new chat first, so that a failure leaves the current one as it was."""
         store = Store(cid, self.data_dir)
         try:
-            manager = self._build(store=store, l3=self._make_l3(store))
+            l3 = self._make_l3(store)
+            if self.files is not None:
+                manager = self._build(store=store, l3=l3, files=self.files)
+            else:
+                manager = self._build(store=store, l3=l3)
         except BaseException:
             store.close()
             raise

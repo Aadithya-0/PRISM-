@@ -740,7 +740,15 @@ class TestBringIn(PrismCase):
         h.turn(tok(10, "d"), tok(5))                        # return to topic 1; topic 2 protected by router score
         self.eq(m.page_table.where(1), "L1", "the newer page 1 came back")
         self.eq(m.page_table.where(0), "L2", "the older page 0 did not fit and stays in L2")
-        self.check("no room for page 0 of topic 1" in h.last["ev_p"], "a 'no room for page 0 of topic 1' event was logged")
+        self.check(
+            any("no room for remaining wanted pages: topic 1" in event for event in h.last["ev_p"]),
+            "a summary event was logged for topic 1 pages that did not fit",
+        )
+        self.eq(
+            sum("no room for remaining wanted pages" in event for event in h.last["ev_p"]),
+            1,
+            "only one needed-page summary was logged this turn",
+        )
         self.eq(m.page_table.where(2), "L1", "topic 2's page (score 1.0) was not evicted to make room")
 
     def test_B3_page_too_big_to_fit_is_skipped_safely(self):
@@ -751,7 +759,10 @@ class TestBringIn(PrismCase):
         self.eq(h.mgr.page_table.where(0), "L2", "setup: the 60-token page 0 is in L2")
         h.turn(tok(5, "more"), tok(5))
         self.eq(h.mgr.page_table.where(0), "L2", "page 0 (score 0.9) could not fit and remains in L2")
-        self.check("no room for page 0 of topic 1" in h.last["ev_p"], "the skip was logged")
+        self.check(
+            any("no room for remaining wanted pages: topic 1" in event for event in h.last["ev_p"]),
+            "the skip summary was logged",
+        )
         self.check(h.mgr.page_table.where(h.mgr.open_seq) == "L1", "the open page is untouched")
 
     def test_B4_needed_page_already_in_L1_is_not_moved(self):

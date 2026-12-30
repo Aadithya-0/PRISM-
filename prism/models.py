@@ -15,7 +15,7 @@ def estimate_tokens(text: str) -> int:
 
 @dataclass
 class Message:
-    role: str        # "user" | "assistant" | "tool" (and "system" for gap markers only)
+    role: str        # "user" | "assistant" | "tool" | "system"
     content: str
 
     @property

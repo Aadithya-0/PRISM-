@@ -32,6 +32,8 @@ class GemmaEmbedder:
     Calling it embeds documents, so it can be passed to L3 like any other embedder.
     """
 
+    model_id = f"{REPO}@{REVISION}"
+
     def __init__(self, threads: int = 4):
         self._threads = threads
         self._session: Any = None

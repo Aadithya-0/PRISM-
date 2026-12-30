@@ -12,8 +12,8 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from dataclasses import asdict
-from datetime import datetime
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -29,11 +29,33 @@ CREATE TABLE IF NOT EXISTS pages (
 CREATE TABLE IF NOT EXISTS topics (
     id INTEGER PRIMARY KEY, card_json TEXT NOT NULL, page_seqs_json TEXT NOT NULL, is_open INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS topic_files (
+    topic_id INTEGER NOT NULL,
+    file_id TEXT NOT NULL,
+    section_id TEXT NOT NULL,
+    last_used TEXT NOT NULL,
+    PRIMARY KEY (topic_id, section_id)
+);
+CREATE TABLE IF NOT EXISTS pastes (
+    paste_id TEXT PRIMARY KEY,
+    text TEXT NOT NULL,
+    token_estimate INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+);
 """
 
 
 class StoreError(RuntimeError):
     """Raised when a saved conversation cannot be opened or used."""
+
+
+@dataclass(frozen=True)
+class PasteRecord:
+    paste_id: str
+    text: str
+    token_estimate: int
+    created_at: str
+    index_id: int
 
 
 class Store:
@@ -59,7 +81,9 @@ class Store:
             if version not in (0, SCHEMA_VERSION):
                 raise StoreError(f"{self.path} was saved by a different version of PRISM ({version})")
             for statement in _SCHEMA.split(";"):
-                self._db.execute(statement)
+                stmt = statement.strip()
+                if stmt:
+                    self._db.execute(stmt)
             if version != SCHEMA_VERSION:              # opening a chat must not count as changing it
                 self._db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
             self._db.execute("COMMIT")
@@ -85,6 +109,11 @@ class Store:
     def topics_collection(self) -> str:
         """Collection name for TopicIndex."""
         return f"topics-{self.conversation_id}"
+
+    @property
+    def paste_collection(self) -> str:
+        """Collection name for this chat's background paste index."""
+        return f"pastes-{self.conversation_id}"
 
     def save(self, pages: Iterable[PageBlock], topics: Iterable[Topic], meta: dict[str, Any]) -> None:
         """Write everything that changed since the last save, all or nothing."""
@@ -112,10 +141,68 @@ class Store:
         self._saved_topics.update(new_topics)
         self._saved_meta = dict(meta)
 
-    def clear(self) -> None:
-        """Forget the whole conversation, all or nothing."""
+    def record_topic_file(self, topic_id: int, file_id: str, section_id: str) -> None:
+        """Persist that a document section was injected while this topic was open."""
         with self._transaction():
-            for table in ("pages", "topics", "meta"):
+            self._db.execute(
+                """
+                INSERT OR REPLACE INTO topic_files (topic_id, file_id, section_id, last_used)
+                VALUES (?, ?, ?, ?)
+                """,
+                (topic_id, file_id, section_id, datetime.now(UTC).isoformat()),
+            )
+
+    def topic_file_links(self, topic_id: int) -> list[tuple[str, str, str]]:
+        """Return (file_id, section_id, last_used) for sections previously used by a topic."""
+        rows = self._db.execute(
+            """
+            SELECT file_id, section_id, last_used FROM topic_files
+            WHERE topic_id = ? ORDER BY last_used DESC, section_id ASC
+            """,
+            (topic_id,),
+        ).fetchall()
+        return [(row[0], row[1], row[2]) for row in rows]
+
+    def topic_file_ids(self, topic_id: int) -> list[str]:
+        """Return distinct file IDs used by a topic, most recently used first."""
+        rows = self._db.execute(
+            """
+            SELECT file_id, MAX(last_used) AS last_used FROM topic_files
+            WHERE topic_id = ? GROUP BY file_id
+            ORDER BY last_used DESC, file_id ASC
+            """,
+            (topic_id,),
+        ).fetchall()
+        return [row[0] for row in rows]
+
+    def add_paste(self, paste_id: str, text: str, token_estimate: int) -> PasteRecord:
+        """Store full paste text separately from conversation pages."""
+        if not text:
+            raise ValueError("paste text cannot be empty")
+        if token_estimate < 1:
+            raise ValueError("paste token estimate must be positive")
+        now = datetime.now(UTC).isoformat()
+        with self._transaction():
+            self._db.execute(
+                "INSERT INTO pastes (paste_id, text, token_estimate, created_at) VALUES (?, ?, ?, ?)",
+                (paste_id, text, token_estimate, now),
+            )
+            index_id = self._db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        return PasteRecord(paste_id, text, token_estimate, now, index_id)
+
+    def list_pastes(self) -> list[PasteRecord]:
+        rows = self._db.execute(
+            """
+            SELECT paste_id, text, token_estimate, created_at, rowid
+            FROM pastes ORDER BY rowid ASC
+            """
+        ).fetchall()
+        return [PasteRecord(*row) for row in rows]
+
+    def clear(self) -> None:
+        """Forget the whole conversation, all or nothing. Keeps library files and attachments."""
+        with self._transaction():
+            for table in ("pages", "topics", "meta", "topic_files", "pastes"):
                 self._db.execute(f"DELETE FROM {table}")
         self._saved_pages, self._saved_topics, self._saved_meta = {}, {}, {}
 
@@ -208,7 +295,14 @@ def reset_all(data_dir: str | Path = DEFAULT_DATA_DIR, backup: bool = True, skip
         for s in stores:
             s.clear()
         if stores and Path(stores[0].l3_path).exists():
-            delete_collections(stores[0].l3_path, [name for s in stores for name in (s.l3_collection, s.topics_collection)])
+            delete_collections(
+                stores[0].l3_path,
+                [
+                    name
+                    for s in stores
+                    for name in (s.l3_collection, s.topics_collection, s.paste_collection)
+                ],
+            )
         return saved
     finally:
         for s in stores:

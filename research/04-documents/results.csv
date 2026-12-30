@@ -1,0 +1,8 @@
+strategy,split,section_chars,min_score,top1,top4,prompt_tokens,query_ms,query_embed_seconds,embed_seconds,fit_rate,notes
+MiniLM,train,400,0.65,1.0,1.0,105.0,30.081281248082327,2.8865616000257432,3.109011799970176,,Configuration selected on training queries; not a test result.
+Gemma,train,400,0.65,1.0,1.0,105.0,42.898362500030395,4.117878999968525,11.797935399983544,,Configuration selected on training queries; not a test result.
+Whole document (when it fits),test,400,,,,801.0,0.0,,0.0,1.0,Ranked top-k N/A; full-document prompt coverage for fitting cases.
+Beginning only,test,400,,0.125,0.5,315.0,0.0,,0.0,1.0,Top-k means first 1 or first 4 sections in document order.
+MiniLM search,test,400,0.65,0.9583333333333334,0.9583333333333334,100.625,227.05971666315844,21.797126799996477,2.680302200024016,,Exact cosine search over all synthetic document sections.
+Gemma search,test,400,0.65,1.0,1.0,105.0,153.0597822954102,14.692959099949803,11.537583499972243,,Exact cosine search over all synthetic document sections.
+Gemma + topic links,test,400,0.65,1.0,1.0,105.0,152.58663437513556,43.94315349997487,11.537583499972243,,Simulates doc A -> unrelated doc B -> return to A; up to two sections selected on the first query are linked to the returning topic.

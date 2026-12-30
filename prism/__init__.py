@@ -20,10 +20,35 @@ from .deciders import (
     reset_shared_router,
 )
 from .embedding import EmbeddingError, GemmaEmbedder
+from .files import (
+    EmbedWorker,
+    FileCardError,
+    FileCardWriter,
+    FileManager,
+    FileRetryError,
+    FileSelection,
+    FilesConfig,
+    SelectedSection,
+)
+from .readers import ReaderError, read_document, split_into_sections, supported_extensions
 from .sessions import SessionInfo, SessionManager
 from .models import Message, PageBlock, Topic, TopicCard, estimate_tokens
 from .deciders.rag import ChunkResult, L4Config, LocalRAG
-from .storage import L3, L3Error, L4, L4StorageError, Store, StoreError, conversations, reset_all
+from .storage import (
+    DEFAULT_LIBRARY_DB,
+    FileRecord,
+    L3,
+    L3Error,
+    L4,
+    L4StorageError,
+    LibraryStore,
+    SectionRecord,
+    Store,
+    StoreError,
+    conversations,
+    reset_all,
+    sha256_file,
+)
 from .storage import (
     L1,
     L1FullError,
@@ -76,6 +101,23 @@ __all__ = [
     "L3Error",
     "L4",
     "L4StorageError",
+    "DEFAULT_LIBRARY_DB",
+    "FileManager",
+    "FileCardError",
+    "FileCardWriter",
+    "FileRetryError",
+    "FileRecord",
+    "FileSelection",
+    "FilesConfig",
+    "EmbedWorker",
+    "LibraryStore",
+    "ReaderError",
+    "SectionRecord",
+    "SelectedSection",
+    "read_document",
+    "sha256_file",
+    "split_into_sections",
+    "supported_extensions",
     "SessionInfo",
     "SessionManager",
     "Store",
