@@ -137,7 +137,7 @@ class L3:
             )
 
     # ---- write ----
-    def add(self, page: PageBlock) -> None:
+    def add(self, page: PageBlock, *, store_documents: bool = True) -> None:
         """Index a closed page. Adding the same page again changes nothing."""
         if page.is_open:
             raise ValueError(f"page {page.seq} is open and cannot be indexed")
@@ -148,7 +148,7 @@ class L3:
         with CHROMA_WRITE_LOCK:
             self._collection.upsert(
                 ids=[f"{page.seq}-{i}" for i in range(len(chunks))],
-                documents=chunks,
+                documents=chunks if store_documents else ["" for _ in chunks],
                 metadatas=[{"seq": page.seq, "topic_id": page.topic_id, "print": self._fingerprint(chunks)}
                            for _ in chunks],
                 embeddings=embeddings,

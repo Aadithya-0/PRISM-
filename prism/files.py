@@ -96,6 +96,18 @@ class FilesConfig:
     library_db_name: str = DEFAULT_LIBRARY_DB
     chroma_dir_name: str = "l4_chroma"
 
+    def __post_init__(self) -> None:
+        if self.budget_fraction <= 0:
+            raise ValueError("budget_fraction must be greater than zero")
+        object.__setattr__(
+            self,
+            "budget_fraction",
+            min(self.budget_fraction, 0.35),
+        )
+        if self.max_sections <= 0:
+            raise ValueError("max_sections must be greater than zero")
+        object.__setattr__(self, "max_sections", min(self.max_sections, 4))
+
 
 @dataclass(frozen=True)
 class SelectedSection:
@@ -241,6 +253,7 @@ class EmbedWorker:
         self._state_lock = threading.Lock()
         self._idle_cond = threading.Condition(self._state_lock)
         self._stop = threading.Event()
+        self._cancelled_ids: set[str] = set()
         self._thread: threading.Thread | None = None
 
     def start(self, requeue_pending: bool = True) -> None:
@@ -268,6 +281,17 @@ class EmbedWorker:
                 return
             self._queued.add(file_id)
             self._queue.put(file_id)
+
+    def cancel_file(self, file_id: str, timeout: float = 5.0) -> bool:
+        """Cancel queued work and wait for an active file before deletion."""
+        with self._state_lock:
+            self._cancelled_ids.add(file_id)
+            self._queued.discard(file_id)
+        with self._idle_cond:
+            return self._idle_cond.wait_for(
+                lambda: self._active_id != file_id,
+                timeout=timeout,
+            )
 
     def requeue_pending(self) -> int:
         """Queue unfinished files, retryable failures, and files indexed by another model."""
@@ -397,6 +421,11 @@ class EmbedWorker:
                 if self._stop.is_set():
                     # Leave status='embedding' and committed embedded_sections untouched for resume.
                     return
+                with self._state_lock:
+                    if file_id in self._cancelled_ids:
+                        return
+                if store.get_file(file_id) is None:
+                    return
                 batch = store.get_sections(file_id, start=pos, limit=self.batch_size)
                 missing_positions = any(
                     section.position != pos + offset for offset, section in enumerate(batch)
@@ -426,6 +455,11 @@ class EmbedWorker:
                     }
                     for s in batch
                 ]
+                with self._state_lock:
+                    if file_id in self._cancelled_ids:
+                        return
+                if store.get_file(file_id) is None:
+                    return
                 self.index.upsert_sections(
                     ids=[s.section_id for s in batch],
                     documents=texts,
@@ -466,6 +500,11 @@ class EmbedWorker:
                         [(text, f"page {page_number} (scanned)")] if text else [],
                         target_chars=self.target_section_chars,
                     )
+                    with self._state_lock:
+                        if record.file_id in self._cancelled_ids:
+                            return record
+                    if store.get_file(record.file_id) is None:
+                        return record
                     record = store.complete_ocr_page(record.file_id, page_number, sections)
                     if sections:
                         card = dict(record.card)
@@ -592,6 +631,7 @@ class FileManager:
         if existing is not None:
             self.library.update_stat_cache(resolved, stat.st_size, stat.st_mtime_ns, file_id)
             if chat_id is not None:
+                self.library.replace_source_attachment(chat_id, resolved, file_id)
                 self.library.attach(chat_id, file_id)
             if start_worker and self._needs_embedding(existing):
                 worker = self.start_worker(requeue_pending=False)
@@ -600,6 +640,11 @@ class FileManager:
 
         # New content: read and split into sections without crossing boundaries.
         pieces = read_document(file_path)
+        stat_after = file_path.stat()
+        if stat_after.st_size != stat.st_size or stat_after.st_mtime_ns != stat.st_mtime_ns:
+            raise ReaderError(
+                f"Source file changed while it was being read: {file_path.name}"
+            )
         ocr_pages = []
         if file_path.suffix.lower() == ".pdf":
             for text, location in pieces:
@@ -619,6 +664,8 @@ class FileManager:
             if not isinstance(summary, str) or not summary.strip():
                 raise FileCardError(f"The card writer returned an empty summary for {file_path.name}")
             card["summary"] = summary.strip()
+        if chat_id is not None:
+            self.library.replace_source_attachment(chat_id, resolved, file_id)
         record, created = self.library.add_file(
             file_id=file_id,
             name=file_path.name,
@@ -666,8 +713,13 @@ class FileManager:
         record = self.library.find_file(ref)
         if record is None:
             raise KeyError(f"no file named '{ref}' in the library")
+        if self._worker is not None:
+            self._worker.cancel_file(record.file_id)
         self.library.delete_file(record.file_id)
         self.index.delete_file(record.file_id)
+        if self._worker is not None:
+            with self._worker._state_lock:
+                self._worker._cancelled_ids.discard(record.file_id)
         return record
 
     def retry(self, ref: str) -> FileRecord:
@@ -865,6 +917,7 @@ class FileManager:
         previous_message: str | None = None,
         followup: bool = False,
         previous_selection: FileSelection | None = None,
+        previous_section_ids: Sequence[str] = (),
         topic_section_ids: Sequence[str] = (),
     ) -> FileSelection:
         """Select document sections for this turn without touching L1 or mutating conversation state."""
@@ -880,15 +933,32 @@ class FileManager:
         allowed_tokens = max(0, min(budget_cap, room_cap))
 
         # Bare follow-ups ("ok", "continue") keep last turn's sections that are still attached.
-        if followup and same_topic and previous_selection is not None:
-            kept = [s for s in previous_selection.sections if s.file_id in attached_by_id]
+        if followup and same_topic and (previous_section_ids or previous_selection is not None):
+            ids = list(previous_section_ids)
+            if previous_selection is not None:
+                ids = [s.section_id for s in previous_selection.sections]
+            fetched = self.library.get_sections_by_ids(ids)
+            kept = [
+                selected
+                for sid in ids
+                if (section := fetched.get(sid)) is not None
+                and section.file_id in attached_by_id
+                and (selected := self._make_selected(
+                    attached_by_id, fetched, sid, 1.0, priority=0
+                )) is not None
+            ]
             chosen, msg, tokens = self._fit_to_budget(attached, kept, status_notes, allowed_tokens)
+            query_used = (
+                previous_selection.query_used
+                if previous_selection is not None
+                else user_text
+            )
             return FileSelection(
                 sections=chosen,
                 prompt_message=msg,
                 tokens=tokens,
                 status_notes=status_notes,
-                query_used=previous_selection.query_used,
+                query_used=query_used,
                 used_file_ids=list(dict.fromkeys(s.file_id for s in chosen)),
             )
 

@@ -5,6 +5,7 @@
 import contextlib
 import io
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -19,7 +20,8 @@ from tests.test_store import pages_of, text_of, topics_of
 
 def build(store, l3):
     return ContextManager(l1=L1(300), l2=L2(), topics=TopicTable(), page_table=PageTable(), segmenter=KeywordSegmenter(),
-                          router=KeywordRouter(), card_writer=FakeCardWriter(), l3=l3, store=store, min_score=0.2)
+                          router=KeywordRouter(), card_writer=FakeCardWriter(), l3=l3, store=store,
+                          min_score=0.2, enable_pastes=True)
 
 
 class SessionCase(unittest.TestCase):
@@ -131,6 +133,17 @@ class SessionTests(SessionCase):
         for call in (self.s.open, self.s.delete, lambda c: self.s.rename(c, "x")):
             with self.assertRaises(KeyError):
                 call(a)
+
+    def test_delete_surfaces_library_detach_failure_before_unlink(self):
+        cid = self.chat("detach before delete")
+        class FailingFiles:
+            def detach_all_for_chat(self, chat_id):
+                raise sqlite3.OperationalError("library locked")
+        self.s.files = FailingFiles()
+        db_path = self.dir / f"chat-{cid}.db"
+        with self.assertRaises(OSError):
+            self.s.delete(cid)
+        self.assertTrue(db_path.exists())
 
     def test_delete_stops_if_the_backup_fails(self):
         a = self.chat("mango")

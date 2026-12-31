@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -51,6 +52,7 @@ class PasteTests(unittest.TestCase):
             reply_reserve=reply_reserve,
             l3=l3,
             store=store,
+            enable_pastes=True,
             min_score=0.3,
         )
 
@@ -114,13 +116,40 @@ class PasteTests(unittest.TestCase):
             manager.close()
             reopened.close()
 
+    def test_reset_during_gated_paste_index_delete_leaves_no_text(self):
+        text = "gated paste secret that must disappear " * 100
+        started = threading.Event()
+        release = threading.Event()
+        original_add = self.manager.pastes._index.add
+
+        def gated_add(page, **kwargs):
+            started.set()
+            if not release.wait(timeout=5):
+                raise TimeoutError("paste embed release timeout")
+            return original_add(page, **kwargs)
+
+        self.manager.pastes._index.add = gated_add
+        self.manager.prepare_context(text)
+        self.assertTrue(started.wait(timeout=5))
+        self.manager.reset(backup=False)
+        release.set()
+        self.manager.pastes.wait_idle(timeout=10)
+
+        self.assertEqual(self.store._db.execute("SELECT COUNT(*) FROM pastes").fetchone()[0], 0)
+        self.assertEqual(self.manager.pastes.search("gated paste secret"), [])
+
     def test_reset_clears_paste_rows_and_search_index(self):
-        text = "pomegranate paste token " * 500
+        text = "UNIQUE_PASTE_CHROMA_SECRET " * 500
         self.manager.prepare_context(text)
         self.assertTrue(self.manager.pastes.wait_idle(timeout=15))
+        from prism.storage.l3 import _client
+        client = _client(self.manager.store.l3_path)
+        collection = client.get_collection(self.manager.store.paste_collection)
+        stored_documents = collection.get(include=["documents"])["documents"]
+        self.assertFalse(any("UNIQUE_PASTE_CHROMA_SECRET" in document for document in stored_documents))
         self.manager.reset(backup=False)
         self.assertEqual(self.store._db.execute("SELECT COUNT(*) FROM pastes").fetchone()[0], 0)
-        self.assertEqual(self.manager.pastes.search("pomegranate"), [])
+        self.assertEqual(self.manager.pastes.search("UNIQUE_PASTE_CHROMA_SECRET"), [])
 
 
 class PasteTerminalTests(unittest.TestCase):
@@ -137,6 +166,7 @@ class PasteTerminalTests(unittest.TestCase):
                     card_writer=FakeCardWriter(),
                     l3=l3,
                     store=store,
+                    enable_pastes=True,
                 ),
                 tmp,
                 embedder=words_embedder,
@@ -179,6 +209,7 @@ class PasteTerminalTests(unittest.TestCase):
                     card_writer=FakeCardWriter(),
                     l3=l3,
                     store=store,
+                    enable_pastes=True,
                 ),
                 tmp,
                 embedder=words_embedder,

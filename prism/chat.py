@@ -410,7 +410,8 @@ def main() -> None:
 
     def build(store, l3, files=None):
         return ContextManager(l1=L1(args.l1), l2=L2(), topics=TopicTable(), page_table=PageTable(),
-                              card_writer=writer, l3=l3, store=store, files=files, **parts(store), **limits)
+                              card_writer=writer, l3=l3, store=store, files=files,
+                              enable_pastes=True, **parts(store), **limits)
 
     sessions = SessionManager(build, use_l3=not args.no_l3, embedder=embedder, files=files)
     Chat(sessions, GeminiReply(writer) if args.gemini else offline_reply).run()

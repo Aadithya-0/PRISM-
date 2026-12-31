@@ -263,6 +263,36 @@ class FilesCase(unittest.TestCase):
 
 
 class ReaderTests(FilesCase):
+    def test_upload_rejects_source_change_during_read(self):
+        path = self.docs / "changing.txt"
+        path.write_text("stable source text", encoding="utf-8")
+        fm = self.make_files(embedder=None)
+        original = read_document
+
+        def mutate(path_arg):
+            pieces = original(path_arg)
+            path_arg.write_text("changed after reading", encoding="utf-8")
+            return pieces
+
+        with patch("prism.files.read_document", side_effect=mutate):
+            with self.assertRaises(ReaderError):
+                fm.upload(path, chat_id="chat1", start_worker=False)
+
+        self.assertEqual(fm.library.list_files(), [])
+
+    def test_text_and_csv_reader_reject_oversized_files(self):
+        text_path = self.docs / "oversized.txt"
+        text_path.write_text("x" * 20, encoding="utf-8")
+        csv_path = self.docs / "oversized.csv"
+        csv_path.write_text("x" * 20, encoding="utf-8")
+
+        with patch("prism.readers.MAX_TEXT_FILE_BYTES", 10), \
+             patch("prism.readers.MAX_CSV_FILE_BYTES", 10):
+            with self.assertRaises(ReaderError):
+                read_document(text_path)
+            with self.assertRaises(ReaderError):
+                read_document(csv_path)
+
     def test_markdown_sections_never_cross_headings(self):
         md = self.docs / "guide.md"
         md.write_text(
@@ -606,6 +636,51 @@ class AcceptanceCriteriaTests(FilesCase):
             ["move page 1: L1 -> L2", "move page 0: L2 -> L1"],
         )
 
+    def test_no_l4_differential_reserve_matches_main(self):
+        for reserve, text, should_raise in (
+            (0, "x" * 400, False),
+            (20, "x" * 400, False),
+            (100, "x" * 400, False),
+            (100, "x" * 404, True),
+        ):
+            mgr = self.make_manager(
+                None,
+                max_tokens=100,
+                reply_reserve=reserve,
+                with_store=False,
+            )
+            # make_manager currently expects fm; allow None for this differential.
+            if should_raise:
+                with self.assertRaises(L1FullError):
+                    mgr.prepare_context(text)
+            else:
+                prompt = mgr.prepare_context(text)
+                self.assertEqual(prompt[-1].content, text)
+                self.assertLessEqual(
+                    sum(m.tokens for m in prompt),
+                    100,
+                )
+
+    def test_final_prompt_check_drops_injected_blocks_before_overflow(self):
+        md = self.docs / "overflow.md"
+        md.write_text("# Overflow\n" + ("document evidence " * 100), encoding="utf-8")
+        fm = self.make_files(config=FilesConfig(min_score=0.05))
+        rec, _ = fm.upload(md, chat_id="chat1", start_worker=True)
+        self.assertTrue(fm.wait_idle(timeout=10))
+        mgr = self.make_manager(
+            fm,
+            "chat1",
+            max_tokens=200,
+            reply_reserve=80,
+            protect_recent_pages=1,
+        )
+        mgr.prepare_context("filler " * 50)
+        prompt = mgr.prepare_context("overflow.md document evidence")
+        self.assertLessEqual(
+            sum(m.tokens for m in prompt) + mgr.reply_reserve,
+            mgr.l1.max_tokens,
+        )
+
     def test_user_message_and_reply_reserve_must_fit_l1(self):
         fm = self.make_files(embedder=None)
         mgr = self.make_manager(
@@ -759,6 +834,21 @@ class AcceptanceCriteriaTests(FilesCase):
         self.assertEqual(len(fm.library.get_sections(r1.file_id)), 1)
         self.assertEqual(fm.library.chats_using(r1.file_id), ["chat1", "chat2", "chat3"])
 
+    def test_reupload_changed_same_path_replaces_chat_attachment(self):
+        path = self.docs / "replacement.txt"
+        path.write_text("OLD_REPLACEMENT_CONTENT", encoding="utf-8")
+        fm = self.make_files(embedder=None)
+        old, created = fm.upload(path, chat_id="chat1", start_worker=False)
+        self.assertTrue(created)
+
+        path.write_text("NEW_REPLACEMENT_CONTENT_WITH_DIFFERENT_LENGTH", encoding="utf-8")
+        new, created = fm.upload(path, chat_id="chat1", start_worker=False)
+
+        self.assertTrue(created)
+        self.assertNotEqual(old.file_id, new.file_id)
+        attached = fm.list_files(chat_id="chat1")
+        self.assertEqual([record.file_id for record in attached], [new.file_id])
+
     def test_ac06_stage1_never_calls_embedder_and_is_attachable(self):
         calls = []
 
@@ -848,6 +938,29 @@ class AcceptanceCriteriaTests(FilesCase):
             [(0, 2), (2, 2), (4, 2)],
         )
         self.assertTrue(all(name == "prism-l4-embed-worker" for _, _, name in calls))
+
+    def test_forget_during_gated_embed_does_not_reinsert_chroma(self):
+        md = self.docs / "forget-race.md"
+        md.write_text("# Race\nForget race section text.\n", encoding="utf-8")
+        started = threading.Event()
+        release = threading.Event()
+
+        def gated(texts):
+            started.set()
+            if not release.wait(timeout=5):
+                raise TimeoutError("embedder release timeout")
+            return words_embedder(texts)
+
+        fm = self.make_files(embedder=gated, auto_start=False)
+        rec, _ = fm.upload(md, chat_id="race-chat", start_worker=True)
+        self.assertTrue(started.wait(timeout=5))
+        fm.forget(rec.file_id)
+        release.set()
+        fm.wait_idle(timeout=10)
+
+        self.assertIsNone(fm.library.get_file(rec.file_id))
+        self.assertEqual(fm.library.get_sections(rec.file_id), [])
+        self.assertEqual(fm.index.count(), 0)
 
     def test_ac08_failing_embedder_marks_failed_without_crashing(self):
         def broken_embedder(texts):
@@ -1195,6 +1308,29 @@ class AcceptanceCriteriaTests(FilesCase):
         prompt = interactions.request["input"]
         self.assertLess(prompt.index("assistant: Earlier reply."), prompt.index("user: " + default_message.content))
         self.assertLess(prompt.index("user: " + default_message.content), prompt.index("user: What does this file say?"))
+
+    def test_followup_caches_ids_and_refetches_attached_text(self):
+        md = self.docs / "followup.md"
+        md.write_text("# Followup\nUNIQUE_FOLLOWUP_PHRASE appears here.\n", encoding="utf-8")
+        fm = self.make_files(config=FilesConfig(min_score=0.05))
+        rec, _ = fm.upload(md, chat_id="chat1", start_worker=True)
+        self.assertTrue(fm.wait_idle(timeout=10))
+        section = fm.library.get_sections(rec.file_id)[0]
+
+        mgr = self.make_manager(fm, "chat1", decisions={1: "new", 2: "continue"})
+        first = self.say(mgr, "followup.md UNIQUE_FOLLOWUP_PHRASE", "ok")
+        self.assertTrue(any("UNIQUE_FOLLOWUP_PHRASE" in m.content for m in first))
+
+        cached = getattr(mgr, "_prev_file_selection_ids", None)
+        self.assertEqual(cached, [section.section_id])
+
+        fm.detach(rec.name, "chat1")
+        followup = mgr.prepare_context("ok")
+        self.assertFalse(any(
+            REFERENCE_HEADER in m.content
+            and "UNIQUE_FOLLOWUP_PHRASE" in m.content
+            for m in followup
+        ))
 
     def test_previous_selection_is_ignored_when_topic_changed(self):
         md = self.docs / "old_topic.md"
@@ -1611,6 +1747,13 @@ class AcceptanceCriteriaTests(FilesCase):
 
 
 class SelectionBudgetTests(FilesCase):
+    def test_budget_fraction_is_clamped_and_must_be_positive(self):
+        with self.assertRaises(ValueError):
+            FilesConfig(budget_fraction=0)
+        with self.assertRaises(ValueError):
+            FilesConfig(budget_fraction=-0.1)
+        self.assertEqual(FilesConfig(budget_fraction=1.0).budget_fraction, 0.35)
+
     def test_fit_to_budget_caps_topic_links_counts_cards_and_drops_low_priority(self):
         txt = self.docs / "budget.md"
         txt.write_text("# Budget\nSource material for budget selection tests.\n", encoding="utf-8")

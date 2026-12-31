@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+import zipfile
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable, Iterable, Protocol, Sequence
@@ -21,6 +22,10 @@ _UNSUPPORTED_LEGACY = {
     ".doc": "Old .doc files are not supported. Save the file as .docx and try again.",
     ".xls": "Old .xls files are not supported. Save the file as .xlsx and try again.",
 }
+
+MAX_TEXT_FILE_BYTES = 50 * 1024 * 1024
+MAX_CSV_FILE_BYTES = 50 * 1024 * 1024
+MAX_UNCOMPRESSED_ZIP_BYTES = 200 * 1024 * 1024
 
 
 class ReaderError(RuntimeError):
@@ -39,6 +44,20 @@ def register_reader(extensions: Iterable[str], reader: DocumentReader) -> None:
     """Register a reader callable for one or more file extensions (e.g. '.pdf')."""
     for ext in extensions:
         READERS[ext.lower()] = reader
+
+
+def _check_zip_size(path: Path, label: str) -> None:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            total = sum(info.file_size for info in archive.infolist())
+            if total > MAX_UNCOMPRESSED_ZIP_BYTES:
+                raise ReaderError(
+                    f"Archive expands beyond the {MAX_UNCOMPRESSED_ZIP_BYTES // 1024 // 1024} MB limit: {path.name}"
+                )
+    except ReaderError:
+        raise
+    except (OSError, zipfile.BadZipFile) as exc:
+        raise ReaderError(f"Could not read {label} {path.name}: {exc}") from exc
 
 
 def supported_extensions() -> tuple[str, ...]:
@@ -92,6 +111,7 @@ def read_pdf(path: Path) -> list[tuple[str, str]]:
 
 def read_docx(path: Path) -> list[tuple[str, str]]:
     """Read Word paragraphs and table rows, retaining heading paths as locations."""
+    _check_zip_size(path, "Word document")
     try:
         from docx import Document
         from docx.oxml.table import CT_Tbl
@@ -192,6 +212,10 @@ def _spreadsheet_pieces(
 
 def read_csv(path: Path) -> list[tuple[str, str]]:
     """Read CSV rows with their column names repeated in each indexed row."""
+    if path.stat().st_size > MAX_CSV_FILE_BYTES:
+        raise ReaderError(
+            f"CSV file exceeds the {MAX_CSV_FILE_BYTES // 1024 // 1024} MB size limit: {path.name}"
+        )
     try:
         reader = csv.reader(io.StringIO(decode_text(path.read_bytes())))
         headers = next(reader, None)
@@ -212,6 +236,7 @@ def read_csv(path: Path) -> list[tuple[str, str]]:
 
 def read_xlsx(path: Path) -> list[tuple[str, str]]:
     """Read Excel worksheets as row-searchable text; this does not calculate totals."""
+    _check_zip_size(path, "Excel workbook")
     try:
         from openpyxl import load_workbook
     except ImportError as exc:
@@ -281,6 +306,10 @@ def _split_by_headings(text: str) -> list[tuple[str, str]]:
 
 def read_text_file(path: Path) -> list[tuple[str, str]]:
     """Read a TXT or MD file, splitting by markdown headings when present."""
+    if path.stat().st_size > MAX_TEXT_FILE_BYTES:
+        raise ReaderError(
+            f"Text file exceeds the {MAX_TEXT_FILE_BYTES // 1024 // 1024} MB size limit: {path.name}"
+        )
     try:
         text = decode_text(path.read_bytes())
     except OSError as exc:

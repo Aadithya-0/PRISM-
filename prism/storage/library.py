@@ -473,6 +473,24 @@ class LibraryStore:
                 (chat_id, file_id, now),
             )
 
+    def replace_source_attachment(
+        self,
+        chat_id: str,
+        source_path: str,
+        file_id: str,
+    ) -> None:
+        """Replace a chat's prior attachment from the same source path."""
+        with self._tx():
+            row = self._db.execute(
+                "SELECT file_id FROM stat_cache WHERE source_path = ?",
+                (source_path,),
+            ).fetchone()
+            if row is not None and row["file_id"] != file_id:
+                self._db.execute(
+                    "DELETE FROM attachments WHERE chat_id = ? AND file_id = ?",
+                    (chat_id, row["file_id"]),
+                )
+
     def detach(self, chat_id: str, file_id: str) -> bool:
         with self._tx():
             cur = self._db.execute(

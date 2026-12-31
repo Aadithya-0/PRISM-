@@ -103,6 +103,11 @@ class SessionManager:
             self.close()
         with Store(cid, self.data_dir) as store:
             saved = store.backup() if backup and not store.is_empty() else None
+            if self.files is not None:
+                try:
+                    self.files.detach_all_for_chat(cid)
+                except Exception as exc:
+                    raise OSError(f"could not detach library files from chat '{cid}': {exc}") from exc
             store.clear()
             if Path(store.l3_path).exists():
                 delete_collections(
@@ -110,8 +115,6 @@ class SessionManager:
                     [store.l3_collection, store.topics_collection, store.paste_collection],
                 )
         store.path.unlink()
-        if self.files is not None:
-            self.files.detach_all_for_chat(cid)
         with self._titles() as db:
             db.execute("DELETE FROM titles WHERE id = ?", (cid,))
         return saved

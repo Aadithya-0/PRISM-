@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import queue
+import re
 import threading
 from dataclasses import dataclass
 
@@ -96,7 +97,7 @@ class PasteManager:
                     with self._state_lock:
                         current = generation == self._generation and not self._closed
                     if current:
-                        self._index.add(page)
+                        self._index.add(page, store_documents=False)
             except Exception as exc:
                 logger.warning("paste indexing failed for %s: %s", record.paste_id, exc)
                 with self._state_lock:
@@ -112,16 +113,28 @@ class PasteManager:
             return []
         with self._state_lock:
             available = dict(self._records)
-        chunks = self._index.search_chunks(query, self._min_score, limit=limit)
+        ranked = self._index.search(query, self._min_score, limit=limit)
         matches = []
-        seen: set[tuple[int, str]] = set()
-        for index_id, text, score in chunks:
+        seen: set[int] = set()
+        for index_id, score in ranked:
             record = available.get(index_id)
-            excerpt = text.removeprefix("user: ").strip()
-            key = (index_id, excerpt)
-            if record is None or not excerpt or key in seen:
+            if record is None or index_id in seen:
                 continue
-            seen.add(key)
+            seen.add(index_id)
+            excerpt = record.text
+            lower = excerpt.lower()
+            query_lower = query.lower()
+            hit = lower.find(query_lower)
+            if hit < 0:
+                words = [word for word in re.findall(r"[A-Za-z0-9]+", query_lower) if len(word) >= 3]
+                for word in words:
+                    hit = lower.find(word)
+                    if hit >= 0:
+                        break
+            if hit >= 0:
+                start = max(0, hit - 200)
+                end = min(len(excerpt), hit + 600)
+                excerpt = excerpt[start:end]
             matches.append(
                 PasteMatch(record.paste_id, excerpt, score, record.token_estimate)
             )
@@ -156,6 +169,7 @@ class PasteManager:
                 except queue.Empty:
                     break
             self._idle.notify_all()
+        self.wait_idle(timeout=5.0)
         with self._index_lock:
             self._index.clear()
 

@@ -1,11 +1,11 @@
 # PRISM test report
 
-> Generated `2026-10-24 14:42:50`
+> Generated `2026-12-31 08:19:50`
 
 
 ---## Summary
 
-**47/47 tests passed** · 262 checks · 114 conversation turns logged
+**53/53 tests passed** · 305 checks · 133 conversation turns logged
 
 | ID | Test | Turns | Checks | Result |
 |:-:|:--|:-:|:-:|:-:|
@@ -26,7 +26,7 @@
 | R3 | needed threshold boundary | 6 | 4 | ✅ PASS |
 | R4 | open topic always scores 1 | 2 | 2 | ✅ PASS |
 | B1 | needed page returns from L2 intact | 3 | 7 | ✅ PASS |
-| B2 | newest pages first and skip when no room | 4 | 5 | ✅ PASS |
+| B2 | newest pages first and skip when no room | 4 | 6 | ✅ PASS |
 | B3 | page too big to fit is skipped safely | 3 | 4 | ✅ PASS |
 | B4 | needed page already in L1 is not moved | 3 | 2 | ✅ PASS |
 | P1 | no demotion at or below high water | 5 | 6 | ✅ PASS |
@@ -37,25 +37,31 @@
 | P6 | everything protected leaves L1 over high water | 3 | 3 | ✅ PASS |
 | T1 | replies and tool results go into the open page | 2 | 3 | ✅ PASS |
 | T2 | a needed page survives the reply | 3 | 3 | ✅ PASS |
-| T3 | a reply that does not fit is not lost | 3 | 3 | ✅ PASS |
+| T3 | a reply that does not fit is not lost | 3 | 4 | ✅ PASS |
 | T4 | reply reserve makes room before the model call | 4 | 4 | ✅ PASS |
 | T5 | message larger than L1 is rejected cleanly | 2 | 2 | ✅ PASS |
 | T6 | a message that cannot fit leaves state untouched | 4 | 4 | ✅ PASS |
+| T7 | a user message wins over needed pages | 6 | 10 | ✅ PASS |
+| T8 | forced demotion picks the least needed page | 6 | 2 | ✅ PASS |
+| T9 | a failed move leaves the page where it was | 2 | 4 | ✅ PASS |
+| T10 | pages moved this turn are not victims | 3 | 2 | ✅ PASS |
+| T11 | a reply too big for the open page starts a new one | 2 | 6 | ✅ PASS |
 | C1 | second close updates the card with only new pages | 4 | 5 | ✅ PASS |
 | C2 | closing a topic with pages in L2 still works | 3 | 2 | ✅ PASS |
-| D1 | KeywordSegmenter rules | 0 | 5 | ✅ PASS |
+| D1 | KeywordSegmenter rules | 0 | 6 | ✅ PASS |
 | D2 | KeywordRouter scores | 0 | 4 | ✅ PASS |
 | D3 | FakeCardWriter edge cases | 0 | 5 | ✅ PASS |
-| D4 | LayaSegmenter decision rules | 0 | 10 | ✅ PASS |
+| D4 | LayaSegmenter decision rules | 0 | 15 | ✅ PASS |
 | D5 | LayaRouter builds one question per topic | 0 | 7 | ✅ PASS |
 | D6 | LLMCardWriter prompt and parsing | 0 | 8 | ✅ PASS |
 | L1 | Laya exported recycled router | 0 | 5 | ✅ PASS |
-| L2 | Laya topic card formatting in criteria | 0 | 8 | ✅ PASS |
-| L3 | LayaSegmenter multi topic decision flow | 0 | 6 | ✅ PASS |
+| L2 | Laya topic card formatting in criteria | 0 | 9 | ✅ PASS |
+| L3 | Laya scores are shared within a turn | 0 | 6 | ✅ PASS |
 | L4 | LayaRouter noul topic relevance batching | 0 | 7 | ✅ PASS |
 | L5 | Laya integrated ContextManager pipeline | 4 | 8 | ✅ PASS |
 | E1 | realistic conversation with the keyword deciders | 6 | 4 | ✅ PASS |
-| E2 | random conversations never break the invariants | 0 | 8 | ✅ PASS |
+| E2 | random conversations never break the invariants | 0 | 9 | ✅ PASS |
+| E3 | random conversations with L3 | 0 | 9 | ✅ PASS |
 
 
 
@@ -344,7 +350,7 @@
 ### Turn 2: "capital of france lorem ipsum dolor sit amet lor"
 
 - **Reply (assistant)**: paris lorem ipsum dolor sit amet
-- **Events in prepare_context**: `closed topic 1, card: dol / python / closure`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: function / dol / python`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -352,7 +358,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `dol / python / closure` | python decorators wrap functions lorem ipsum dol | dol, python, closure, use, function | `[0]` | 0 |
+| 1 | 🔴 closed | `function / dol / python` | python decorators wrap functions lorem ipsum dol | function, dol, python, lorem, wrap | `[0]` | 0 |
 | 2 | 🟢 open | `capital of france lorem ipsum dolor s...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -438,7 +444,7 @@
 ### Turn 2: "cooking pasta lorem ipsum dolor sit amet lorem i"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 1, card: ips / goa / amet`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / ips / sit`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -446,7 +452,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `ips / goa / amet` | goa beaches lorem ipsum dolor sit amet lorem ips | ips, goa, amet, beach, sit | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / ips / sit` | goa beaches lorem ipsum dolor sit amet lorem ips | amet, ips, sit, lorem, goa | `[0]` | 0 |
 | 2 | 🟢 open | `cooking pasta lorem ipsum dolor sit a...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -480,7 +486,7 @@
 ### Turn 3: "best goa beach lorem ipsum dolor sit amet lorem "
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 2, card: amet / pasta / sit`, `return to topic 1 (ips / goa / amet)`
+- **Events in prepare_context**: `closed topic 2, card: pasta / amet / cooking`, `return to topic 1 (amet / ips / sit)`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -488,8 +494,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🟢 open | `ips / goa / amet` | goa beaches lorem ipsum dolor sit amet lorem ips | ips, goa, amet, beach, sit | `[0, 2]` | 0 |
-| 2 | 🔴 closed | `amet / pasta / sit` | cooking pasta lorem ipsum dolor sit amet lorem i | amet, pasta, sit, cooking, dolor | `[1]` | 1 |
+| 1 | 🟢 open | `amet / ips / sit` | goa beaches lorem ipsum dolor sit amet lorem ips | amet, ips, sit, lorem, goa | `[0, 2]` | 0 |
+| 2 | 🔴 closed | `pasta / amet / cooking` | cooking pasta lorem ipsum dolor sit amet lorem i | pasta, amet, cooking, sit, lorem | `[1]` | 1 |
 
 **Page table**
 
@@ -532,7 +538,7 @@
 - ✅ a 'return to topic 1' event was logged
 - ✅ topic 2 (closed by the return) got its card written
 
-**Result: ✅ PASS**  (6 checks, 0 failed, 3 turns, 0.01s)
+**Result: ✅ PASS**  (6 checks, 0 failed, 3 turns, 0.00s)
 
 ---
 
@@ -744,7 +750,7 @@
 ### Turn 2 [continue on first message, return without id]: "lorem ipsum dolor sit amet lorem ipsum d"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -752,7 +758,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | lorem ipsum dolor sit amet lorem ipsum d | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | lorem ipsum dolor sit amet lorem ipsum d | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `lorem ipsum dolor sit amet lorem ipsum d` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -822,7 +828,7 @@
 ### Turn 2 [return to the topic that is already open]: "alpha lorem ipsum dolor sit amet lorem i"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 1, card: amet / lorem / alpha`, `return to topic 1 (amet / lorem / alpha)`
+- **Events in prepare_context**: `closed topic 1, card: amet / alpha / sit`, `return to topic 1 (amet / alpha / sit)`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -830,7 +836,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🟢 open | `amet / lorem / alpha` | alpha lorem ipsum dolor sit amet lorem i | amet, lorem, alpha, dolor, sit | `[0, 1]` | 0 |
+| 1 | 🟢 open | `amet / alpha / sit` | alpha lorem ipsum dolor sit amet lorem i | amet, alpha, sit, lorem, ipsum | `[0, 1]` | 0 |
 
 **Page table**
 
@@ -935,7 +941,7 @@
 - ✅ an unknown topic id raises KeyError (got KeyError)
 - ✅ after the KeyError the state is fully unchanged (no half-applied topic close or page open)
 
-**Result: ✅ PASS**  (5 checks, 0 failed, 6 turns, 0.01s)
+**Result: ✅ PASS**  (5 checks, 0 failed, 6 turns, 0.00s)
 
 ---
 
@@ -981,7 +987,7 @@
 ### Turn 2: "u1 lorem ipsum dolor sit amet lorem ipsu"
 
 - **Reply (assistant)**: r1 lorem ipsum dolor sit
-- **Events in prepare_context**: `closed topic 1, card: ipsu / amet / sit`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -989,7 +995,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `ipsu / amet / sit` | u0 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | u0 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[0]` | 0 |
 | 2 | 🟢 open | `u1 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -1031,7 +1037,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `ipsu / amet / sit` | u0 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | u0 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[0]` | 0 |
 | 2 | 🟢 open | `u1 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -1069,7 +1075,7 @@
 ### Turn 4: "u3 lorem ipsum dolor sit amet lorem ipsu"
 
 - **Reply (assistant)**: r3 lorem ipsum dolor sit
-- **Events in prepare_context**: `closed topic 2, card: ipsu / amet / sit`, `new topic 3`
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1077,8 +1083,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `ipsu / amet / sit` | u0 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[0]` | 0 |
-| 2 | 🔴 closed | `ipsu / amet / sit` | u1 lorem ipsum dolor sit amet lorem ipsu; u2 lorem ipsum ... | ipsu, amet, sit, dolor, lorem | `[1]` | 1 |
+| 1 | 🔴 closed | `amet / sit / lorem` | u0 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | u1 lorem ipsum dolor sit amet lorem ipsu; u2 lorem ipsum ... | amet, sit, lorem, ipsu, ipsum | `[1]` | 1 |
 | 3 | 🟢 open | `u3 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -1169,7 +1175,7 @@
 ### Turn 2: "user2 lorem ipsum dolor sit amet lorem i"
 
 - **Reply (assistant)**: reply2 lorem ipsum dolor
-- **Events in prepare_context**: `closed topic 1, card: reply / amet / user`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / reply / sit`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1177,7 +1183,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `reply / amet / user` | user1 lorem ipsum dolor sit amet lorem i | reply, amet, user, sit, dolor | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / reply / sit` | user1 lorem ipsum dolor sit amet lorem i | amet, reply, sit, user, lorem | `[0]` | 0 |
 | 2 | 🟢 open | `user2 lorem ipsum dolor sit amet lorem i` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -1211,7 +1217,7 @@
 ### Turn 3: "user3 lorem ipsum dolor sit amet lorem i"
 
 - **Reply (assistant)**: reply3 lorem ipsum dolor
-- **Events in prepare_context**: `closed topic 2, card: reply / amet / user`, `new topic 3`
+- **Events in prepare_context**: `closed topic 2, card: amet / reply / sit`, `new topic 3`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1219,8 +1225,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `reply / amet / user` | user1 lorem ipsum dolor sit amet lorem i | reply, amet, user, sit, dolor | `[0]` | 0 |
-| 2 | 🔴 closed | `reply / amet / user` | user2 lorem ipsum dolor sit amet lorem i | reply, amet, user, sit, dolor | `[1]` | 1 |
+| 1 | 🔴 closed | `amet / reply / sit` | user1 lorem ipsum dolor sit amet lorem i | amet, reply, sit, user, lorem | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / reply / sit` | user2 lorem ipsum dolor sit amet lorem i | amet, reply, sit, user, lorem | `[1]` | 1 |
 | 3 | 🟢 open | `user3 lorem ipsum dolor sit amet lorem i` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -1260,7 +1266,7 @@
 ### Turn 4: "user4 lorem ipsum dolor sit amet lorem i"
 
 - **Reply (assistant)**: reply4 lorem ipsum dolor
-- **Events in prepare_context**: `closed topic 3, card: reply / amet / user`, `new topic 4`
+- **Events in prepare_context**: `closed topic 3, card: amet / reply / sit`, `new topic 4`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1268,9 +1274,9 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `reply / amet / user` | user1 lorem ipsum dolor sit amet lorem i | reply, amet, user, sit, dolor | `[0]` | 0 |
-| 2 | 🔴 closed | `reply / amet / user` | user2 lorem ipsum dolor sit amet lorem i | reply, amet, user, sit, dolor | `[1]` | 1 |
-| 3 | 🔴 closed | `reply / amet / user` | user3 lorem ipsum dolor sit amet lorem i | reply, amet, user, sit, dolor | `[2]` | 2 |
+| 1 | 🔴 closed | `amet / reply / sit` | user1 lorem ipsum dolor sit amet lorem i | amet, reply, sit, user, lorem | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / reply / sit` | user2 lorem ipsum dolor sit amet lorem i | amet, reply, sit, user, lorem | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / reply / sit` | user3 lorem ipsum dolor sit amet lorem i | amet, reply, sit, user, lorem | `[2]` | 2 |
 | 4 | 🟢 open | `user4 lorem ipsum dolor sit amet lorem i` | - | - | `[3]` | -1 |
 
 **Page table**
@@ -1316,7 +1322,7 @@
 - ✅ on turn 4 the router saw exactly the last 4 messages before the new one (user2, reply2, user3, reply3) — got `['user2 lorem ipsum dolor sit amet lorem i', 'reply2 lorem ipsum dolor', 'user3 lorem ipsum dolor sit amet lorem i', 'reply3 lorem ipsum dolor']`, expected `['user2 lorem ipsum dolor sit amet lorem i', 'reply2 lorem ipsum dolor', 'user3 lorem ipsum dolor sit amet lorem i', 'reply3 lorem ipsum dolor']`
 - ✅ and the new message separately — got `'user4 lorem ipsum dolor sit amet lorem i'`, expected `'user4 lorem ipsum dolor sit amet lorem i'`
 
-**Result: ✅ PASS**  (2 checks, 0 failed, 4 turns, 0.01s)
+**Result: ✅ PASS**  (2 checks, 0 failed, 4 turns, 0.00s)
 
 ---
 
@@ -1362,7 +1368,7 @@
 ### Turn 2 [score 0.50]: "lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor s"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`, `move page 0: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`, `move page 0: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1370,7 +1376,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem  | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem  | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `lorem ipsum dolor sit amet lorem ipsu...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -1412,7 +1418,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem  | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem  | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `lorem ipsum dolor sit amet lorem ipsu...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -1486,7 +1492,7 @@
 ### Turn 2 [score 0.49]: "lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor s"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`, `move page 0: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`, `move page 0: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1494,7 +1500,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem  | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem  | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `lorem ipsum dolor sit amet lorem ipsu...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -1536,7 +1542,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem  | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem  | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `lorem ipsum dolor sit amet lorem ipsu...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -1572,7 +1578,7 @@
 
 - ✅ score 0.49 < threshold: page 0 stays in L2 — got `'L2'`, expected `'L2'`
 
-**Result: ✅ PASS**  (4 checks, 0 failed, 6 turns, 0.01s)
+**Result: ✅ PASS**  (4 checks, 0 failed, 6 turns, 0.00s)
 
 ---
 
@@ -1618,7 +1624,7 @@
 ### Turn 2: "lorem ipsum dolor sit amet lorem ipsum d"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1626,7 +1632,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | lorem ipsum dolor sit amet lorem ipsum d | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | lorem ipsum dolor sit amet lorem ipsum d | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `lorem ipsum dolor sit amet lorem ipsum d` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -1706,7 +1712,7 @@
 ### Turn 2: "beta lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum do"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 1, card: amet / question / dolor`, `new topic 2`, `move page 0: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: answer / amet / question`, `new topic 2`, `move page 0: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1714,7 +1720,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / question / dolor` | alpha topic question lorem ipsum dolor sit amet lorem ipsum  | amet, question, dolor, alpha, sit | `[0]` | 0 |
+| 1 | 🔴 closed | `answer / amet / question` | alpha topic question lorem ipsum dolor sit amet lorem ipsum  | answer, amet, question, topic, alpha | `[0]` | 0 |
 | 2 | 🟢 open | `beta lorem ipsum dolor sit amet lorem...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -1748,7 +1754,7 @@
 ### Turn 3: "back to alpha lorem ipsum dolor sit amet"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
-- **Events in prepare_context**: `closed topic 2, card: amet / beta / lorem`, `return to topic 1 (amet / question / dolor)`, `move page 0: L2 -> L1`, `move page 1: L1 -> L2`
+- **Events in prepare_context**: `closed topic 2, card: beta / amet / sit`, `return to topic 1 (answer / amet / question)`, `move page 0: L2 -> L1`, `move page 1: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1756,8 +1762,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🟢 open | `amet / question / dolor` | alpha topic question lorem ipsum dolor sit amet lorem ipsum  | amet, question, dolor, alpha, sit | `[0, 2]` | 0 |
-| 2 | 🔴 closed | `amet / beta / lorem` | beta lorem ipsum dolor sit amet lorem ipsum dolor sit ame... | amet, beta, lorem, dolor, sit | `[1]` | 1 |
+| 1 | 🟢 open | `answer / amet / question` | alpha topic question lorem ipsum dolor sit amet lorem ipsum  | answer, amet, question, topic, alpha | `[0, 2]` | 0 |
+| 2 | 🔴 closed | `beta / amet / sit` | beta lorem ipsum dolor sit amet lorem ipsum dolor sit ame... | beta, amet, sit, lorem, ipsum | `[1]` | 1 |
 
 **Page table**
 
@@ -1799,7 +1805,7 @@
 - ✅ a gap marker sits between old page 0 and the new page 2 (page 1 is missing) — got `2`, expected `2`
 - ✅ topic 1 lists pages [0, 2] — got `[0, 2]`, expected `[0, 2]`
 
-**Result: ✅ PASS**  (7 checks, 0 failed, 3 turns, 0.01s)
+**Result: ✅ PASS**  (7 checks, 0 failed, 3 turns, 0.00s)
 
 ---
 
@@ -1886,7 +1892,7 @@
 ### Turn 3: "c lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am..."
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1894,7 +1900,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | a lorem ipsum dolor sit amet lorem ipsum; b lorem ipsum d... | amet, sit, dolor, lorem, ipsum | `[0, 1]` | 1 |
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum; b lorem ipsum d... | amet, sit, lorem, ipsum, dolor | `[0, 1]` | 1 |
 | 2 | 🟢 open | `c lorem ipsum dolor sit amet lorem ip...` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -1932,7 +1938,7 @@
 ### Turn 4: "d lorem ipsum dolor sit amet lorem ipsum"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 2, card: ipsu / amet / sit`, `return to topic 1 (amet / sit / dolor)`, `move page 1: L2 -> L1`, `no room for page 0 of topic 1`
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `return to topic 1 (amet / sit / lorem)`, `move page 1: L2 -> L1`, `no room for remaining wanted pages: topic 1 (first blocked page 0)`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -1940,8 +1946,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🟢 open | `amet / sit / dolor` | a lorem ipsum dolor sit amet lorem ipsum; b lorem ipsum d... | amet, sit, dolor, lorem, ipsum | `[0, 1, 3]` | 1 |
-| 2 | 🔴 closed | `ipsu / amet / sit` | c lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | ipsu, amet, sit, dolor, lorem | `[2]` | 2 |
+| 1 | 🟢 open | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum; b lorem ipsum d... | amet, sit, lorem, ipsum, dolor | `[0, 1, 3]` | 1 |
+| 2 | 🔴 closed | `amet / sit / lorem` | c lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsu, ipsum | `[2]` | 2 |
 
 **Page table**
 
@@ -1984,10 +1990,11 @@
 
 - ✅ the newer page 1 came back — got `'L1'`, expected `'L1'`
 - ✅ the older page 0 did not fit and stays in L2 — got `'L2'`, expected `'L2'`
-- ✅ a 'no room for page 0 of topic 1' event was logged
+- ✅ a summary event was logged for topic 1 pages that did not fit
+- ✅ only one needed-page summary was logged this turn — got `1`, expected `1`
 - ✅ topic 2's page (score 1.0) was not evicted to make room — got `'L1'`, expected `'L1'`
 
-**Result: ✅ PASS**  (5 checks, 0 failed, 4 turns, 0.01s)
+**Result: ✅ PASS**  (6 checks, 0 failed, 4 turns, 0.00s)
 
 ---
 
@@ -2033,7 +2040,7 @@
 ### Turn 2: "topic two lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolo..."
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`, `move page 0: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: amet / big / sit`, `new topic 2`, `move page 0: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2041,7 +2048,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | big lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | amet, sit, dolor, big, lorem | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / big / sit` | big lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | amet, big, sit, lorem, ipsum | `[0]` | 0 |
 | 2 | 🟢 open | `topic two lorem ipsum dolor sit amet ...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -2075,7 +2082,7 @@
 ### Turn 3: "more lorem ipsum dol"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `no room for page 0 of topic 1`
+- **Events in prepare_context**: `no room for remaining wanted pages: topic 1 (first blocked page 0)`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2083,7 +2090,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | big lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | amet, sit, dolor, big, lorem | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / big / sit` | big lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | amet, big, sit, lorem, ipsum | `[0]` | 0 |
 | 2 | 🟢 open | `topic two lorem ipsum dolor sit amet ...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -2118,7 +2125,7 @@
 </details>
 
 - ✅ page 0 (score 0.9) could not fit and remains in L2 — got `'L2'`, expected `'L2'`
-- ✅ the skip was logged
+- ✅ the skip summary was logged
 - ✅ the open page is untouched
 
 **Result: ✅ PASS**  (4 checks, 0 failed, 3 turns, 0.00s)
@@ -2167,7 +2174,7 @@
 ### Turn 2: "two lorem ipsum dolor sit amet lorem ips"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 1, card: ips / one / amet`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / ips / sit`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2175,7 +2182,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `ips / one / amet` | one lorem ipsum dolor sit amet lorem ips | ips, one, amet, sit, dolor | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / ips / sit` | one lorem ipsum dolor sit amet lorem ips | amet, ips, sit, lorem, ipsum | `[0]` | 0 |
 | 2 | 🟢 open | `two lorem ipsum dolor sit amet lorem ips` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -2209,7 +2216,7 @@
 ### Turn 3: "back to one lorem ipsum dolor sit amet l"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 2, card: ips / amet / two`, `return to topic 1 (ips / one / amet)`
+- **Events in prepare_context**: `closed topic 2, card: amet / ips / sit`, `return to topic 1 (amet / ips / sit)`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2217,8 +2224,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🟢 open | `ips / one / amet` | one lorem ipsum dolor sit amet lorem ips | ips, one, amet, sit, dolor | `[0, 2]` | 0 |
-| 2 | 🔴 closed | `ips / amet / two` | two lorem ipsum dolor sit amet lorem ips | ips, amet, two, sit, dolor | `[1]` | 1 |
+| 1 | 🟢 open | `amet / ips / sit` | one lorem ipsum dolor sit amet lorem ips | amet, ips, sit, lorem, ipsum | `[0, 2]` | 0 |
+| 2 | 🔴 closed | `amet / ips / sit` | two lorem ipsum dolor sit amet lorem ips | amet, ips, sit, lorem, ipsum | `[1]` | 1 |
 
 **Page table**
 
@@ -2304,7 +2311,7 @@
 ### Turn 2: "t2 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2312,7 +2319,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `t2 lorem ipsum dolor sit amet lo` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -2347,7 +2354,7 @@
 ### Turn 3: "t3 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 2, card: amet / sit / dolor`, `new topic 3`
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2355,8 +2362,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
 | 3 | 🟢 open | `t3 lorem ipsum dolor sit amet lo` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -2397,7 +2404,7 @@
 ### Turn 4: "t4 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 3, card: amet / sit / dolor`, `new topic 4`
+- **Events in prepare_context**: `closed topic 3, card: amet / sit / lorem`, `new topic 4`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2405,9 +2412,9 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
 | 4 | 🟢 open | `t4 lorem ipsum dolor sit amet lo` | - | - | `[3]` | -1 |
 
 **Page table**
@@ -2454,7 +2461,7 @@
 ### Turn 5: "t5 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 4, card: amet / sit / dolor`, `new topic 5`
+- **Events in prepare_context**: `closed topic 4, card: amet / sit / lorem`, `new topic 5`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2462,10 +2469,10 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
-| 4 | 🔴 closed | `amet / sit / dolor` | t4 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[3]` | 3 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
+| 4 | 🔴 closed | `amet / sit / lorem` | t4 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[3]` | 3 |
 | 5 | 🟢 open | `t5 lorem ipsum dolor sit amet lo` | - | - | `[4]` | -1 |
 
 **Page table**
@@ -2517,7 +2524,7 @@
 - ✅ turn 5: 80% used, no page moved
 - ✅ L2 is still empty — got `0`, expected `0`
 
-**Result: ✅ PASS**  (6 checks, 0 failed, 5 turns, 0.01s)
+**Result: ✅ PASS**  (6 checks, 0 failed, 5 turns, 0.00s)
 
 ---
 
@@ -2564,7 +2571,7 @@
 ### Turn 2 [fill]: "t2 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2572,7 +2579,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `t2 lorem ipsum dolor sit amet lo` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -2607,7 +2614,7 @@
 ### Turn 3 [fill]: "t3 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 2, card: amet / sit / dolor`, `new topic 3`
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2615,8 +2622,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
 | 3 | 🟢 open | `t3 lorem ipsum dolor sit amet lo` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -2657,7 +2664,7 @@
 ### Turn 4 [fill]: "t4 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 3, card: amet / sit / dolor`, `new topic 4`
+- **Events in prepare_context**: `closed topic 3, card: amet / sit / lorem`, `new topic 4`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2665,9 +2672,9 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
 | 4 | 🟢 open | `t4 lorem ipsum dolor sit amet lo` | - | - | `[3]` | -1 |
 
 **Page table**
@@ -2714,7 +2721,7 @@
 ### Turn 5 [fill]: "t5 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 4, card: amet / sit / dolor`, `new topic 5`
+- **Events in prepare_context**: `closed topic 4, card: amet / sit / lorem`, `new topic 5`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2722,10 +2729,10 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
-| 4 | 🔴 closed | `amet / sit / dolor` | t4 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[3]` | 3 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
+| 4 | 🔴 closed | `amet / sit / lorem` | t4 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[3]` | 3 |
 | 5 | 🟢 open | `t5 lorem ipsum dolor sit amet lo` | - | - | `[4]` | -1 |
 
 **Page table**
@@ -2778,7 +2785,7 @@
 ### Turn 6 [fill]: "t6 lorem ipsum dolor sit amet lorem ipsu"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 5, card: amet / sit / dolor`, `new topic 6`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`, `move page 2: L1 -> L2`
+- **Events in prepare_context**: `closed topic 5, card: amet / sit / lorem`, `new topic 6`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`, `move page 2: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2786,11 +2793,11 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
-| 4 | 🔴 closed | `amet / sit / dolor` | t4 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[3]` | 3 |
-| 5 | 🔴 closed | `amet / sit / dolor` | t5 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[4]` | 4 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
+| 4 | 🔴 closed | `amet / sit / lorem` | t4 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[3]` | 3 |
+| 5 | 🔴 closed | `amet / sit / lorem` | t5 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[4]` | 4 |
 | 6 | 🟢 open | `t6 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[5]` | -1 |
 
 **Page table**
@@ -2846,7 +2853,7 @@
 ### Turn 7 [fill]: "t7 lorem ipsum dolor sit amet lorem ipsu"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 6, card: ipsu / amet / sit`, `new topic 7`
+- **Events in prepare_context**: `closed topic 6, card: amet / sit / lorem`, `new topic 7`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2854,12 +2861,12 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
-| 4 | 🔴 closed | `amet / sit / dolor` | t4 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[3]` | 3 |
-| 5 | 🔴 closed | `amet / sit / dolor` | t5 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[4]` | 4 |
-| 6 | 🔴 closed | `ipsu / amet / sit` | t6 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[5]` | 5 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
+| 4 | 🔴 closed | `amet / sit / lorem` | t4 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[3]` | 3 |
+| 5 | 🔴 closed | `amet / sit / lorem` | t5 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[4]` | 4 |
+| 6 | 🔴 closed | `amet / sit / lorem` | t6 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[5]` | 5 |
 | 7 | 🟢 open | `t7 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[6]` | -1 |
 
 **Page table**
@@ -2917,7 +2924,7 @@
 
 - ✅ hysteresis: the next turn (~60%) triggers nothing because it is under high-water — got `[]`, expected `[]`
 
-**Result: ✅ PASS**  (9 checks, 0 failed, 7 turns, 0.01s)
+**Result: ✅ PASS**  (9 checks, 0 failed, 7 turns, 0.00s)
 
 ---
 
@@ -2964,7 +2971,7 @@
 ### Turn 2 [protect 3]: "t2 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -2972,7 +2979,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `t2 lorem ipsum dolor sit amet lo` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -3007,7 +3014,7 @@
 ### Turn 3 [protect 3]: "t3 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 2, card: amet / sit / dolor`, `new topic 3`
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3015,8 +3022,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
 | 3 | 🟢 open | `t3 lorem ipsum dolor sit amet lo` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -3057,7 +3064,7 @@
 ### Turn 4 [protect 3]: "t4 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 3, card: amet / sit / dolor`, `new topic 4`
+- **Events in prepare_context**: `closed topic 3, card: amet / sit / lorem`, `new topic 4`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3065,9 +3072,9 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
 | 4 | 🟢 open | `t4 lorem ipsum dolor sit amet lo` | - | - | `[3]` | -1 |
 
 **Page table**
@@ -3114,7 +3121,7 @@
 ### Turn 5 [protect 3]: "t5 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 4, card: amet / sit / dolor`, `new topic 5`
+- **Events in prepare_context**: `closed topic 4, card: amet / sit / lorem`, `new topic 5`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3122,10 +3129,10 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
-| 4 | 🔴 closed | `amet / sit / dolor` | t4 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[3]` | 3 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
+| 4 | 🔴 closed | `amet / sit / lorem` | t4 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[3]` | 3 |
 | 5 | 🟢 open | `t5 lorem ipsum dolor sit amet lo` | - | - | `[4]` | -1 |
 
 **Page table**
@@ -3178,7 +3185,7 @@
 ### Turn 6 [protect 3]: "t6 lorem ipsum dolor sit amet lorem ipsu"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 5, card: amet / sit / dolor`, `new topic 6`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`, `move page 2: L1 -> L2`
+- **Events in prepare_context**: `closed topic 5, card: amet / sit / lorem`, `new topic 6`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`, `move page 2: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3186,11 +3193,11 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
-| 4 | 🔴 closed | `amet / sit / dolor` | t4 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[3]` | 3 |
-| 5 | 🔴 closed | `amet / sit / dolor` | t5 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[4]` | 4 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
+| 4 | 🔴 closed | `amet / sit / lorem` | t4 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[3]` | 3 |
+| 5 | 🔴 closed | `amet / sit / lorem` | t5 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[4]` | 4 |
 | 6 | 🟢 open | `t6 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[5]` | -1 |
 
 **Page table**
@@ -3244,7 +3251,7 @@
 - ✅ the newest three pages (3, 4, and open 5) stayed — got `[3, 4, 5]`, expected `[3, 4, 5]`
 - ✅ L1 is still above low-water: protection wins over the target
 
-**Result: ✅ PASS**  (8 checks, 0 failed, 6 turns, 0.01s)
+**Result: ✅ PASS**  (8 checks, 0 failed, 6 turns, 0.00s)
 
 ---
 
@@ -3291,7 +3298,7 @@
 ### Turn 2 [protect 0]: "t2 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3299,7 +3306,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `t2 lorem ipsum dolor sit amet lo` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -3334,7 +3341,7 @@
 ### Turn 3 [protect 0]: "t3 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 2, card: amet / sit / dolor`, `new topic 3`
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3342,8 +3349,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
 | 3 | 🟢 open | `t3 lorem ipsum dolor sit amet lo` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -3384,7 +3391,7 @@
 ### Turn 4 [protect 0]: "t4 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 3, card: amet / sit / dolor`, `new topic 4`
+- **Events in prepare_context**: `closed topic 3, card: amet / sit / lorem`, `new topic 4`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3392,9 +3399,9 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
 | 4 | 🟢 open | `t4 lorem ipsum dolor sit amet lo` | - | - | `[3]` | -1 |
 
 **Page table**
@@ -3441,7 +3448,7 @@
 ### Turn 5 [protect 0]: "t5 lorem ipsum dolor sit amet lo"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 4, card: amet / sit / dolor`, `new topic 5`
+- **Events in prepare_context**: `closed topic 4, card: amet / sit / lorem`, `new topic 5`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3449,10 +3456,10 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
-| 4 | 🔴 closed | `amet / sit / dolor` | t4 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[3]` | 3 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
+| 4 | 🔴 closed | `amet / sit / lorem` | t4 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[3]` | 3 |
 | 5 | 🟢 open | `t5 lorem ipsum dolor sit amet lo` | - | - | `[4]` | -1 |
 
 **Page table**
@@ -3505,7 +3512,7 @@
 ### Turn 6 [protect 0]: "t6 lorem ipsum dolor sit amet lorem ipsu"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 5, card: amet / sit / dolor`, `new topic 6`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`, `move page 2: L1 -> L2`, `move page 3: L1 -> L2`, `move page 4: L1 -> L2`
+- **Events in prepare_context**: `closed topic 5, card: amet / sit / lorem`, `new topic 6`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`, `move page 2: L1 -> L2`, `move page 3: L1 -> L2`, `move page 4: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3513,11 +3520,11 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | t1 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | t2 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
-| 3 | 🔴 closed | `amet / sit / dolor` | t3 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[2]` | 2 |
-| 4 | 🔴 closed | `amet / sit / dolor` | t4 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[3]` | 3 |
-| 5 | 🔴 closed | `amet / sit / dolor` | t5 lorem ipsum dolor sit amet lo | amet, sit, dolor, lorem, ipsum | `[4]` | 4 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[2]` | 2 |
+| 4 | 🔴 closed | `amet / sit / lorem` | t4 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[3]` | 3 |
+| 5 | 🔴 closed | `amet / sit / lorem` | t5 lorem ipsum dolor sit amet lo | amet, sit, lorem, ipsum, dolor | `[4]` | 4 |
 | 6 | 🟢 open | `t6 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[5]` | -1 |
 
 **Page table**
@@ -3566,7 +3573,7 @@
 - ✅ all five closed pages are demotable — got `[0, 1, 2, 3, 4]`, expected `[0, 1, 2, 3, 4]`
 - ✅ only the open page remains in L1 — got `[5]`, expected `[5]`
 
-**Result: ✅ PASS**  (7 checks, 0 failed, 6 turns, 0.01s)
+**Result: ✅ PASS**  (7 checks, 0 failed, 6 turns, 0.00s)
 
 ---
 
@@ -3612,7 +3619,7 @@
 ### Turn 2: "t2 lorem ipsum dolor sit amet lorem ipsu"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
-- **Events in prepare_context**: `closed topic 1, card: ipsu / amet / sit`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3620,7 +3627,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `ipsu / amet / sit` | t1 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[0]` | 0 |
 | 2 | 🟢 open | `t2 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -3654,7 +3661,7 @@
 ### Turn 3: "t3 lorem ipsum dolor sit amet lorem ipsu"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
-- **Events in prepare_context**: `closed topic 2, card: ipsu / amet / sit`, `new topic 3`
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3662,8 +3669,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `ipsu / amet / sit` | t1 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[0]` | 0 |
-| 2 | 🔴 closed | `ipsu / amet / sit` | t2 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[1]` | 1 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[1]` | 1 |
 | 3 | 🟢 open | `t3 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -3703,7 +3710,7 @@
 ### Turn 4: "t4 lorem ipsum dolor sit amet lorem ipsu"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
-- **Events in prepare_context**: `closed topic 3, card: ipsu / amet / sit`, `new topic 4`
+- **Events in prepare_context**: `closed topic 3, card: amet / sit / lorem`, `new topic 4`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3711,9 +3718,9 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `ipsu / amet / sit` | t1 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[0]` | 0 |
-| 2 | 🔴 closed | `ipsu / amet / sit` | t2 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[1]` | 1 |
-| 3 | 🔴 closed | `ipsu / amet / sit` | t3 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[2]` | 2 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[2]` | 2 |
 | 4 | 🟢 open | `t4 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[3]` | -1 |
 
 **Page table**
@@ -3759,7 +3766,7 @@
 ### Turn 5: "t5 lorem ipsum dolor sit amet lorem ipsu"
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 4, card: ipsu / amet / sit`, `new topic 5`, `move page 1: L1 -> L2`, `move page 3: L1 -> L2`
+- **Events in prepare_context**: `closed topic 4, card: amet / sit / lorem`, `new topic 5`, `move page 1: L1 -> L2`, `move page 3: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3767,10 +3774,10 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `ipsu / amet / sit` | t1 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[0]` | 0 |
-| 2 | 🔴 closed | `ipsu / amet / sit` | t2 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[1]` | 1 |
-| 3 | 🔴 closed | `ipsu / amet / sit` | t3 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[2]` | 2 |
-| 4 | 🔴 closed | `ipsu / amet / sit` | t4 lorem ipsum dolor sit amet lorem ipsu | ipsu, amet, sit, dolor, lorem | `[3]` | 3 |
+| 1 | 🔴 closed | `amet / sit / lorem` | t1 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | t2 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[1]` | 1 |
+| 3 | 🔴 closed | `amet / sit / lorem` | t3 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[2]` | 2 |
+| 4 | 🔴 closed | `amet / sit / lorem` | t4 lorem ipsum dolor sit amet lorem ipsu | amet, sit, lorem, ipsu, ipsum | `[3]` | 3 |
 | 5 | 🟢 open | `t5 lorem ipsum dolor sit amet lorem ipsu` | - | - | `[4]` | -1 |
 
 **Page table**
@@ -3820,7 +3827,7 @@
 - ✅ demoted in score order: topic 2 (0.05, page 1) then topic 4 (0.10, page 3) — got `[1, 3]`, expected `[1, 3]`
 - ✅ the older pages 0 and 2 (score 0.25) survive over newer, less relevant ones — got `[0, 2, 4]`, expected `[0, 2, 4]`
 
-**Result: ✅ PASS**  (2 checks, 0 failed, 5 turns, 0.01s)
+**Result: ✅ PASS**  (2 checks, 0 failed, 5 turns, 0.00s)
 
 ---
 
@@ -3866,7 +3873,7 @@
 ### Turn 2: "b lorem ipsum dolor sit amet lorem ipsum"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3874,7 +3881,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | a lorem ipsum dolor sit amet lorem ipsum | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `b lorem ipsum dolor sit amet lorem ipsum` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -3908,7 +3915,7 @@
 ### Turn 3: "c lorem ipsum dolor "
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 2, card: amet / sit / dolor`, `new topic 3`
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -3916,8 +3923,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | a lorem ipsum dolor sit amet lorem ipsum | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
-| 2 | 🔴 closed | `amet / sit / dolor` | b lorem ipsum dolor sit amet lorem ipsum | amet, sit, dolor, lorem, ipsum | `[1]` | 1 |
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | b lorem ipsum dolor sit amet lorem ipsum | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
 | 3 | 🟢 open | `c lorem ipsum dolor ` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -4090,7 +4097,7 @@
 ### Turn 2: "other lorem ipsum dolor sit amet lorem ipsum dol"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
-- **Events in prepare_context**: `closed topic 1, card: old / ips / amet`, `new topic 2`, `move page 0: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: old / amet / ips`, `new topic 2`, `move page 0: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -4098,7 +4105,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `old / ips / amet` | old lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | old, ips, amet, sit, dolor | `[0]` | 0 |
+| 1 | 🔴 closed | `old / amet / ips` | old lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | old, amet, ips, sit, lorem | `[0]` | 0 |
 | 2 | 🟢 open | `other lorem ipsum dolor sit amet lore...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -4132,7 +4139,7 @@
 ### Turn 3: "back lorem ipsum dolor sit amet lorem ipsum dolor si"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem
-- **Events in prepare_context**: `closed topic 2, card: dol / amet / sit`, `return to topic 1 (old / ips / amet)`, `move page 1: L1 -> L2`, `move page 0: L2 -> L1`
+- **Events in prepare_context**: `closed topic 2, card: dol / amet / sit`, `return to topic 1 (old / amet / ips)`, `move page 1: L1 -> L2`, `move page 0: L2 -> L1`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -4140,8 +4147,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🟢 open | `old / ips / amet` | old lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | old, ips, amet, sit, dolor | `[0, 2]` | 0 |
-| 2 | 🔴 closed | `dol / amet / sit` | other lorem ipsum dolor sit amet lorem ipsum dol | dol, amet, sit, dolor, lorem | `[1]` | 1 |
+| 1 | 🟢 open | `old / amet / ips` | old lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | old, amet, ips, sit, lorem | `[0, 2]` | 0 |
+| 2 | 🔴 closed | `dol / amet / sit` | other lorem ipsum dolor sit amet lorem ipsum dol | dol, amet, sit, lorem, ipsum | `[1]` | 1 |
 
 **Page table**
 
@@ -4225,7 +4232,7 @@
 ### Turn 2: "other lorem ipsum dolor sit amet lorem ipsum dol"
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
-- **Events in prepare_context**: `closed topic 1, card: old / ips / amet`, `new topic 2`, `move page 0: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: old / amet / ips`, `new topic 2`, `move page 0: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -4233,7 +4240,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `old / ips / amet` | old lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | old, ips, amet, sit, dolor | `[0]` | 0 |
+| 1 | 🔴 closed | `old / amet / ips` | old lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | old, amet, ips, sit, lorem | `[0]` | 0 |
 | 2 | 🟢 open | `other lorem ipsum dolor sit amet lore...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -4266,7 +4273,7 @@
 ### Turn 3: "back lorem ipsum dolor sit amet lorem ipsum dolor si"
 
 - **Reply (assistant)**: this reply is 15 tokens lorem ipsum dolor sit amet lorem ips
-- **Events in prepare_context**: `closed topic 2, card: dol / amet / sit`, `return to topic 1 (old / ips / amet)`, `move page 1: L1 -> L2`, `move page 0: L2 -> L1`
+- **Events in prepare_context**: `closed topic 2, card: dol / amet / sit`, `return to topic 1 (old / amet / ips)`, `move page 1: L1 -> L2`, `move page 0: L2 -> L1`
 - **Events in record_reply**: `forced demotion of page 0: no room for reply`, `move page 0: L1 -> L2`
 - ✅ **Invariants**: all 11 hold
 
@@ -4274,8 +4281,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🟢 open | `old / ips / amet` | old lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | old, ips, amet, sit, dolor | `[0, 2]` | 0 |
-| 2 | 🔴 closed | `dol / amet / sit` | other lorem ipsum dolor sit amet lorem ipsum dol | dol, amet, sit, dolor, lorem | `[1]` | 1 |
+| 1 | 🟢 open | `old / amet / ips` | old lorem ipsum dolor sit amet lorem ipsum dolor sit amet... | old, amet, ips, sit, lorem | `[0, 2]` | 0 |
+| 2 | 🔴 closed | `dol / amet / sit` | other lorem ipsum dolor sit amet lorem ipsum dol | dol, amet, sit, lorem, ipsum | `[1]` | 1 |
 
 **Page table**
 
@@ -4312,9 +4319,10 @@
 
 - ✅ record_reply did not raise (got no error) — otherwise the reply is lost
 - ✅ the reply is stored in the open page
-- ✅ any forced eviction of a needed page is visible in the events
+- ✅ the needed page 0 was demoted for the reply, and the event says so — got `[0]`, expected `[0]`
+- ✅ page 0 is in L2, not lost — got `'L2'`, expected `'L2'`
 
-**Result: ✅ PASS**  (3 checks, 0 failed, 3 turns, 0.00s)
+**Result: ✅ PASS**  (4 checks, 0 failed, 3 turns, 0.00s)
 
 ---
 
@@ -4360,7 +4368,7 @@
 ### Turn 2 [reply_reserve=40]: "b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am..."
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet...
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`, `move page 0: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`, `move page 0: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -4368,7 +4376,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `b lorem ipsum dolor sit amet lorem ip...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -4439,7 +4447,7 @@
 ### Turn 2 [reply_reserve=0]: "b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am..."
 
 - **Reply (assistant)**: lorem ipsum dolor si
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -4447,7 +4455,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, dolor, lorem, ipsum | `[0]` | 0 |
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
 | 2 | 🟢 open | `b lorem ipsum dolor sit amet lorem ip...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -4480,7 +4488,7 @@
 
 - ✅ control: with no reserve nothing was demoted — got `[]`, expected `[]`
 
-**Result: ✅ PASS**  (4 checks, 0 failed, 4 turns, 0.01s)
+**Result: ✅ PASS**  (4 checks, 0 failed, 4 turns, 0.00s)
 
 ---
 
@@ -4718,6 +4726,848 @@
 
 ---
 
+## T7 — a user message wins over needed pages
+
+> If only needed pages stand in the way, they are demoted: the user's message must never be lost.
+
+### Turn 1 [new, needed pages fill L1]: "a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am"
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+- **Events in prepare_context**: `new topic 1`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🟢 open | `a lorem ipsum dolor sit amet lorem ip...` | - | - | `[0]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 40 | yes | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[########....................|.....|.....]` 20/100 tok (20%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**L1 after record_reply**: `[################............|.....|.....]` 40/100 tok (40%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 40 tok, OPEN)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+
+</details>
+
+### Turn 2 [new, needed pages fill L1]: "b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am"
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🟢 open | `b lorem ipsum dolor sit amet lorem ip...` | - | - | `[1]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 40 |  | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 1 | **L1** | 2 | 40 | yes | b lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[########################....|.....|.....]` 60/100 tok (60%); `|` marks low 70% / high 85%; L1 pages `[0, 1]`, L2 pages `[]`
+
+**L1 after record_reply**: `[############################|###..|.....]` 80/100 tok (80%); `|` marks low 70% / high 85%; L1 pages `[0, 1]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 40 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+- **L1 page 1** (topic 2, 40 tok, OPEN)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+
+</details>
+
+### Turn 3 [new, needed pages fill L1]: "important lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolo..."
+
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`, `move page 0: L1 -> L2`, `demoted needed page 0: no room for user message`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | b lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🟢 open | `important lorem ipsum dolor sit amet ...` | - | - | `[2]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L2** | 1 | 40 |  | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 1 | **L1** | 2 | 40 |  | b lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 2 | **L1** | 3 | 30 | yes | important lorem ipsum dolor sit amet lorem ipsu... |
+
+**L1 after prepare_context**: `[############################|.....|.....]` 70/100 tok (70%); `|` marks low 70% / high 85%; L1 pages `[1, 2]`, L2 pages `[0]`
+
+**L1 after record_reply**: `[############################|.....|.....]` 70/100 tok (70%); `|` marks low 70% / high 85%; L1 pages `[1, 2]`, L2 pages `[0]`
+
+**Prompt sent to the model**
+
+> **[SYSTEM]** [earlier messages omitted]
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+> **[USER]** important lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lo
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 1** (topic 2, 40 tok)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+- **L1 page 2** (topic 3, 30 tok, OPEN)
+  - `user`: important lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit a...
+- **L2 page 0** (topic 1, 40 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+
+</details>
+
+- ✅ [new] no error (got none)
+- ✅ [new] the message is in the prompt
+- ✅ [new] the oldest needed page made way — got `'L2'`, expected `'L2'`
+- ✅ [new] page 0 moved once, not straight back in — got `1`, expected `1`
+- ✅ [new] demoting a needed page is logged
+### Turn 1 [continue, needed pages fill L1]: "a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am"
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+- **Events in prepare_context**: `new topic 1`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🟢 open | `a lorem ipsum dolor sit amet lorem ip...` | - | - | `[0]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 40 | yes | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[########....................|.....|.....]` 20/100 tok (20%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**L1 after record_reply**: `[################............|.....|.....]` 40/100 tok (40%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 40 tok, OPEN)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+
+</details>
+
+### Turn 2 [continue, needed pages fill L1]: "b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am"
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🟢 open | `b lorem ipsum dolor sit amet lorem ip...` | - | - | `[1]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 40 |  | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 1 | **L1** | 2 | 40 | yes | b lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[########################....|.....|.....]` 60/100 tok (60%); `|` marks low 70% / high 85%; L1 pages `[0, 1]`, L2 pages `[]`
+
+**L1 after record_reply**: `[############################|###..|.....]` 80/100 tok (80%); `|` marks low 70% / high 85%; L1 pages `[0, 1]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 40 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+- **L1 page 1** (topic 2, 40 tok, OPEN)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+
+</details>
+
+### Turn 3 [continue, needed pages fill L1]: "important lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolo..."
+
+- **Events in prepare_context**: `move page 0: L1 -> L2`, `demoted needed page 0: no room for user message`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🟢 open | `b lorem ipsum dolor sit amet lorem ip...` | - | - | `[1]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L2** | 1 | 40 |  | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 1 | **L1** | 2 | 70 | yes | b lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[############################|.....|.....]` 70/100 tok (70%); `|` marks low 70% / high 85%; L1 pages `[1]`, L2 pages `[0]`
+
+**L1 after record_reply**: `[############################|.....|.....]` 70/100 tok (70%); `|` marks low 70% / high 85%; L1 pages `[1]`, L2 pages `[0]`
+
+**Prompt sent to the model**
+
+> **[SYSTEM]** [earlier messages omitted]
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+> **[USER]** important lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lo
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 1** (topic 2, 70 tok, OPEN)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+  - `user`: important lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit a...
+- **L2 page 0** (topic 1, 40 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+
+</details>
+
+- ✅ [continue] no error (got none)
+- ✅ [continue] the message is in the prompt
+- ✅ [continue] the oldest needed page made way — got `'L2'`, expected `'L2'`
+- ✅ [continue] page 0 moved once, not straight back in — got `1`, expected `1`
+- ✅ [continue] demoting a needed page is logged
+
+**Result: ✅ PASS**  (10 checks, 0 failed, 6 turns, 0.00s)
+
+---
+
+## T8 — forced demotion picks the least needed page
+
+> When every page is needed and a reply does not fit, the lowest-scoring page goes, whatever its age.
+
+### Turn 1 [scores {1: 0.9, 2: 0.6}]: "a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am"
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
+- **Events in prepare_context**: `new topic 1`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🟢 open | `a lorem ipsum dolor sit amet lorem ip...` | - | - | `[0]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 30 | yes | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[########....................|.....|.....]` 20/100 tok (20%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**L1 after record_reply**: `[############................|.....|.....]` 30/100 tok (30%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 30 tok, OPEN)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum d
+
+</details>
+
+### Turn 2 [scores {1: 0.9, 2: 0.6}]: "b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am"
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🟢 open | `b lorem ipsum dolor sit amet lorem ip...` | - | - | `[1]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 30 |  | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 1 | **L1** | 2 | 30 | yes | b lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[####################........|.....|.....]` 50/100 tok (50%); `|` marks low 70% / high 85%; L1 pages `[0, 1]`, L2 pages `[]`
+
+**L1 after record_reply**: `[########################....|.....|.....]` 60/100 tok (60%); `|` marks low 70% / high 85%; L1 pages `[0, 1]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum d
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 30 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum d
+- **L1 page 1** (topic 2, 30 tok, OPEN)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum d
+
+</details>
+
+### Turn 3 [scores {1: 0.9, 2: 0.6}]: "c lorem ipsum dolor sit amet lorem ipsum"
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet...
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`
+- **Events in record_reply**: `forced demotion of page 1: no room for reply`, `move page 1: L1 -> L2`
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | b lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🟢 open | `c lorem ipsum dolor sit amet lorem ipsum` | - | - | `[2]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 30 |  | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 1 | **L2** | 2 | 30 |  | b lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 2 | **L1** | 3 | 45 | yes | c lorem ipsum dolor sit amet lorem ipsum |
+
+**L1 after prepare_context**: `[############################|.....|.....]` 70/100 tok (70%); `|` marks low 70% / high 85%; L1 pages `[0, 1, 2]`, L2 pages `[]`
+
+**L1 after record_reply**: `[############################|#....|.....]` 75/100 tok (75%); `|` marks low 70% / high 85%; L1 pages `[0, 2]`, L2 pages `[1]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum d
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum d
+> **[USER]** c lorem ipsum dolor sit amet lorem ipsum
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 30 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum d
+- **L1 page 2** (topic 3, 45 tok, OPEN)
+  - `user`: c lorem ipsum dolor sit amet lorem ipsum
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ...
+- **L2 page 1** (topic 2, 30 tok)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum d
+
+</details>
+
+- ✅ scores {1: 0.9, 2: 0.6}: page 1 was demoted — got `[(1, 'L1', 'L2')]`, expected `[(1, 'L1', 'L2')]`
+### Turn 1 [scores {1: 0.6, 2: 0.9}]: "a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am"
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
+- **Events in prepare_context**: `new topic 1`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🟢 open | `a lorem ipsum dolor sit amet lorem ip...` | - | - | `[0]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 30 | yes | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[########....................|.....|.....]` 20/100 tok (20%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**L1 after record_reply**: `[############................|.....|.....]` 30/100 tok (30%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 30 tok, OPEN)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum d
+
+</details>
+
+### Turn 2 [scores {1: 0.6, 2: 0.9}]: "b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am"
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🟢 open | `b lorem ipsum dolor sit amet lorem ip...` | - | - | `[1]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 30 |  | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 1 | **L1** | 2 | 30 | yes | b lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[####################........|.....|.....]` 50/100 tok (50%); `|` marks low 70% / high 85%; L1 pages `[0, 1]`, L2 pages `[]`
+
+**L1 after record_reply**: `[########################....|.....|.....]` 60/100 tok (60%); `|` marks low 70% / high 85%; L1 pages `[0, 1]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum d
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 30 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum d
+- **L1 page 1** (topic 2, 30 tok, OPEN)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum d
+
+</details>
+
+### Turn 3 [scores {1: 0.6, 2: 0.9}]: "c lorem ipsum dolor sit amet lorem ipsum"
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet...
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`
+- **Events in record_reply**: `forced demotion of page 0: no room for reply`, `move page 0: L1 -> L2`
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | b lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🟢 open | `c lorem ipsum dolor sit amet lorem ipsum` | - | - | `[2]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L2** | 1 | 30 |  | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 1 | **L1** | 2 | 30 |  | b lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 2 | **L1** | 3 | 45 | yes | c lorem ipsum dolor sit amet lorem ipsum |
+
+**L1 after prepare_context**: `[############################|.....|.....]` 70/100 tok (70%); `|` marks low 70% / high 85%; L1 pages `[0, 1, 2]`, L2 pages `[]`
+
+**L1 after record_reply**: `[############################|#....|.....]` 75/100 tok (75%); `|` marks low 70% / high 85%; L1 pages `[1, 2]`, L2 pages `[0]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum d
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum d
+> **[USER]** c lorem ipsum dolor sit amet lorem ipsum
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 1** (topic 2, 30 tok)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum d
+- **L1 page 2** (topic 3, 45 tok, OPEN)
+  - `user`: c lorem ipsum dolor sit amet lorem ipsum
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ...
+- **L2 page 0** (topic 1, 30 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum d
+
+</details>
+
+- ✅ scores {1: 0.6, 2: 0.9}: page 0 was demoted — got `[(0, 'L1', 'L2')]`, expected `[(0, 'L1', 'L2')]`
+
+**Result: ✅ PASS**  (2 checks, 0 failed, 6 turns, 0.00s)
+
+---
+
+## T9 — a failed move leaves the page where it was
+
+> move() puts the page back if the destination refuses it.
+
+### Turn 1: "a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am..."
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet...
+- **Events in prepare_context**: `new topic 1`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🟢 open | `a lorem ipsum dolor sit amet lorem ip...` | - | - | `[0]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 60 | yes | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[############|.......|...................]` 30/100 tok (30%); `|` marks low 30% / high 50%; L1 pages `[0]`, L2 pages `[]`
+
+**L1 after record_reply**: `[############|#######|###................]` 60/100 tok (60%); `|` marks low 30% / high 50%; L1 pages `[0]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsu
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 60 tok, OPEN)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lore...
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ...
+
+</details>
+
+### Turn 2: "b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am..."
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`, `move page 0: L1 -> L2`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum dolor sit amet l... | amet, sit, lorem, ipsu, ipsum | `[0]` | 0 |
+| 2 | 🟢 open | `b lorem ipsum dolor sit amet lorem ip...` | - | - | `[1]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L2** | 1 | 60 |  | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 1 | **L1** | 2 | 50 | yes | b lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[############|.......|...................]` 30/100 tok (30%); `|` marks low 30% / high 50%; L1 pages `[1]`, L2 pages `[0]`
+
+**L1 after record_reply**: `[############|#######|...................]` 50/100 tok (50%); `|` marks low 30% / high 50%; L1 pages `[1]`, L2 pages `[0]`
+
+**Prompt sent to the model**
+
+> **[SYSTEM]** [earlier messages omitted]
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsu
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 1** (topic 2, 50 tok, OPEN)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lore...
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet
+- **L2 page 0** (topic 1, 60 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lore...
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ...
+
+</details>
+
+- ✅ setup: the 60-token page 0 is in L2 — got `'L2'`, expected `'L2'`
+- ✅ moving it into a full L1 is refused (raised L1FullError)
+- ✅ page 0 is still in L2
+- ✅ all invariants still hold — got `[]`, expected `[]`
+
+**Result: ✅ PASS**  (4 checks, 0 failed, 2 turns, 0.00s)
+
+---
+
+## T10 — pages moved this turn are not victims
+
+> The no-thrash guard: a page that already moved this turn is never picked for demotion.
+
+### Turn 1: "a lorem ipsum dolor sit amet lorem ipsum"
+
+- **Reply (assistant)**: lorem ipsum dolor si
+- **Events in prepare_context**: `new topic 1`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🟢 open | `a lorem ipsum dolor sit amet lorem ipsum` | - | - | `[0]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 15 | yes | a lorem ipsum dolor sit amet lorem ipsum |
+
+**L1 after prepare_context**: `[#...........................|.....|.....]` 10/500 tok (2%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**L1 after record_reply**: `[#...........................|.....|.....]` 15/500 tok (3%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 15 tok, OPEN)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum
+  - `assistant`: lorem ipsum dolor si
+
+</details>
+
+### Turn 2: "b lorem ipsum dolor sit amet lorem ipsum"
+
+- **Reply (assistant)**: lorem ipsum dolor si
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🟢 open | `b lorem ipsum dolor sit amet lorem ipsum` | - | - | `[1]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 15 |  | a lorem ipsum dolor sit amet lorem ipsum |
+| 1 | **L1** | 2 | 15 | yes | b lorem ipsum dolor sit amet lorem ipsum |
+
+**L1 after prepare_context**: `[##..........................|.....|.....]` 25/500 tok (5%); `|` marks low 70% / high 85%; L1 pages `[0, 1]`, L2 pages `[]`
+
+**L1 after record_reply**: `[##..........................|.....|.....]` 30/500 tok (6%); `|` marks low 70% / high 85%; L1 pages `[0, 1]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum
+> **[ASSISTANT]** lorem ipsum dolor si
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 15 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum
+  - `assistant`: lorem ipsum dolor si
+- **L1 page 1** (topic 2, 15 tok, OPEN)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum
+  - `assistant`: lorem ipsum dolor si
+
+</details>
+
+### Turn 3: "c lorem ipsum dolor sit amet lorem ipsum"
+
+- **Reply (assistant)**: lorem ipsum dolor si
+- **Events in prepare_context**: `closed topic 2, card: amet / sit / lorem`, `new topic 3`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🔴 closed | `amet / sit / lorem` | a lorem ipsum dolor sit amet lorem ipsum | amet, sit, lorem, ipsum, dolor | `[0]` | 0 |
+| 2 | 🔴 closed | `amet / sit / lorem` | b lorem ipsum dolor sit amet lorem ipsum | amet, sit, lorem, ipsum, dolor | `[1]` | 1 |
+| 3 | 🟢 open | `c lorem ipsum dolor sit amet lorem ipsum` | - | - | `[2]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 15 |  | a lorem ipsum dolor sit amet lorem ipsum |
+| 1 | **L1** | 2 | 15 |  | b lorem ipsum dolor sit amet lorem ipsum |
+| 2 | **L1** | 3 | 15 | yes | c lorem ipsum dolor sit amet lorem ipsum |
+
+**L1 after prepare_context**: `[###.........................|.....|.....]` 40/500 tok (8%); `|` marks low 70% / high 85%; L1 pages `[0, 1, 2]`, L2 pages `[]`
+
+**L1 after record_reply**: `[####........................|.....|.....]` 45/500 tok (9%); `|` marks low 70% / high 85%; L1 pages `[0, 1, 2]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum
+> **[ASSISTANT]** lorem ipsum dolor si
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum
+> **[ASSISTANT]** lorem ipsum dolor si
+> **[USER]** c lorem ipsum dolor sit amet lorem ipsum
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 15 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum
+  - `assistant`: lorem ipsum dolor si
+- **L1 page 1** (topic 2, 15 tok)
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum
+  - `assistant`: lorem ipsum dolor si
+- **L1 page 2** (topic 3, 15 tok, OPEN)
+  - `user`: c lorem ipsum dolor sit amet lorem ipsum
+  - `assistant`: lorem ipsum dolor si
+
+</details>
+
+- ✅ setup: page 0 is normally the first victim — got `0`, expected `0`
+- ✅ page 0 moved this turn, so page 1 is picked — got `1`, expected `1`
+
+**Result: ✅ PASS**  (2 checks, 0 failed, 3 turns, 0.00s)
+
+---
+
+## T11 — a reply too big for the open page starts a new one
+
+> If the open page itself leaves no room, it is sealed and the reply goes on a new page of the same topic.
+
+### Turn 1: "a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am..."
+
+- **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet...
+- **Events in prepare_context**: `new topic 1`
+- **Events in record_reply**: none
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🟢 open | `a lorem ipsum dolor sit amet lorem ip...` | - | - | `[0]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L1** | 1 | 70 | yes | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+
+**L1 after prepare_context**: `[############................|.....|.....]` 30/100 tok (30%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**L1 after record_reply**: `[############################|.....|.....]` 70/100 tok (70%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsu
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 0** (topic 1, 70 tok, OPEN)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lore...
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ...
+
+</details>
+
+### Turn 2: "b lorem ipsum dolor sit amet lorem ipsum"
+
+- **Reply (assistant)**: long reply lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dol...
+- **Events in prepare_context**: none
+- **Events in record_reply**: `split page 0: no room for reply`, `forced demotion of page 0: no room for reply`, `move page 0: L1 -> L2`
+- ✅ **Invariants**: all 11 hold
+
+**Topic table**
+
+| ID | Status | Label | Key facts | Entities | Pages | Covered |
+|:-:|:-:|:--|:--|:--|:-:|:-:|
+| 1 | 🟢 open | `a lorem ipsum dolor sit amet lorem ip...` | - | - | `[0, 1]` | -1 |
+
+**Page table**
+
+| Page | Layer | Topic | Tokens | Open | First message |
+|:-:|:-:|:-:|:-:|:-:|:--|
+| 0 | **L2** | 1 | 80 |  | a lorem ipsum dolor sit amet lorem ipsum dolor ... |
+| 1 | **L1** | 1 | 30 | yes | long reply lorem ipsum dolor sit amet lorem ips... |
+
+**L1 after prepare_context**: `[############################|###..|.....]` 80/100 tok (80%); `|` marks low 70% / high 85%; L1 pages `[0]`, L2 pages `[]`
+
+**L1 after record_reply**: `[############................|.....|.....]` 30/100 tok (30%); `|` marks low 70% / high 85%; L1 pages `[1]`, L2 pages `[0]`
+
+**Prompt sent to the model**
+
+> **[USER]** a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsu
+> **[ASSISTANT]** lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ips...
+> **[USER]** b lorem ipsum dolor sit amet lorem ipsum
+
+<details><summary>Page contents (final state)</summary>
+
+- **L1 page 1** (topic 1, 30 tok, OPEN)
+  - `assistant`: long reply lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit ...
+- **L2 page 0** (topic 1, 80 tok)
+  - `user`: a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lore...
+  - `assistant`: lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ...
+  - `user`: b lorem ipsum dolor sit amet lorem ipsum
+
+</details>
+
+- ✅ no error (got none)
+- ✅ same topic, now with a second page — got `(1, [0, 1], 1)`, expected `(1, [0, 1], 1)`
+- ✅ the reply is on the new page — got `['long reply lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet l']`, expected `['long reply lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet l']`
+- ✅ the full page moved to L2 — got `'L2'`, expected `'L2'`
+- ✅ a reply bigger than all of L1 is still refused (raised L1FullError)
+- ✅ and that refusal changes nothing — got `'{"l1": [[1, 1, 30, true]], "l2": [[0, 1, 80, false]], "open_seq": 1, "open_topic": 1, "table": {"0": "L2", "1": "L1"}, "topics": [{"covered": -1, "entities": [], "facts": [], "id": 1, "label": "a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lore", "open": true, "pages": [0, 1]}]}'`, expected `'{"l1": [[1, 1, 30, true]], "l2": [[0, 1, 80, false]], "open_seq": 1, "open_topic": 1, "table": {"0": "L2", "1": "L1"}, "topics": [{"covered": -1, "entities": [], "facts": [], "id": 1, "label": "a lorem ipsum dolor sit amet lorem ipsum dolor sit amet lore", "open": true, "pages": [0, 1]}]}'`
+
+**Result: ✅ PASS**  (6 checks, 0 failed, 2 turns, 0.00s)
+
+---
+
 ## C1 — second close updates the card with only new pages
 
 > On a second close the card writer gets only pages newer than covered_through, and facts accumulate.
@@ -4760,7 +5610,7 @@
 ### Turn 2: "carbonara lorem ipsum dolor sit amet lorem ipsum"
 
 - **Reply (assistant)**: lorem ipsum dolor sit am
-- **Events in prepare_context**: `closed topic 1, card: container / amet / lor`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: lor / amet / docker`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -4768,7 +5618,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `container / amet / lor` | docker containers lorem ipsum dolor sit amet lor | container, amet, lor, docker, sit | `[0]` | 0 |
+| 1 | 🔴 closed | `lor / amet / docker` | docker containers lorem ipsum dolor sit amet lor | lor, amet, docker, container, sit | `[0]` | 0 |
 | 2 | 🟢 open | `carbonara lorem ipsum dolor sit amet ...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -4802,7 +5652,7 @@
 ### Turn 3: "docker compose networks lorem ipsum dolor sit am"
 
 - **Reply (assistant)**: lorem ipsum dolor sit am
-- **Events in prepare_context**: `closed topic 2, card: amet / carbonara / sit`, `return to topic 1 (container / amet / lor)`
+- **Events in prepare_context**: `closed topic 2, card: amet / carbonara / sit`, `return to topic 1 (lor / amet / docker)`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -4810,8 +5660,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🟢 open | `container / amet / lor` | docker containers lorem ipsum dolor sit amet lor | container, amet, lor, docker, sit | `[0, 2]` | 0 |
-| 2 | 🔴 closed | `amet / carbonara / sit` | carbonara lorem ipsum dolor sit amet lorem ipsum | amet, carbonara, sit, dolor, lorem | `[1]` | 1 |
+| 1 | 🟢 open | `lor / amet / docker` | docker containers lorem ipsum dolor sit amet lor | lor, amet, docker, container, sit | `[0, 2]` | 0 |
+| 2 | 🔴 closed | `amet / carbonara / sit` | carbonara lorem ipsum dolor sit amet lorem ipsum | amet, carbonara, sit, lorem, ipsum | `[1]` | 1 |
 
 **Page table**
 
@@ -4850,7 +5700,7 @@
 ### Turn 4: "stocks lorem ipsum dolor sit amet lorem ipsum do"
 
 - **Reply (assistant)**: lorem ipsum dolor sit am
-- **Events in prepare_context**: `closed topic 1, card: container / amet / lor`, `new topic 3`
+- **Events in prepare_context**: `closed topic 1, card: lor / amet / docker`, `new topic 3`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -4858,8 +5708,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `container / amet / lor` | docker containers lorem ipsum dolor sit amet lor; docker ... | container, amet, lor, docker, sit | `[0, 2]` | 2 |
-| 2 | 🔴 closed | `amet / carbonara / sit` | carbonara lorem ipsum dolor sit amet lorem ipsum | amet, carbonara, sit, dolor, lorem | `[1]` | 1 |
+| 1 | 🔴 closed | `lor / amet / docker` | docker containers lorem ipsum dolor sit amet lor; docker ... | lor, amet, docker, container, sit | `[0, 2]` | 2 |
+| 2 | 🔴 closed | `amet / carbonara / sit` | carbonara lorem ipsum dolor sit amet lorem ipsum | amet, carbonara, sit, lorem, ipsum | `[1]` | 1 |
 | 3 | 🟢 open | `stocks lorem ipsum dolor sit amet lor...` | - | - | `[3]` | -1 |
 
 **Page table**
@@ -4995,7 +5845,7 @@
 ### Turn 3: "z lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit amet lorem ipsum dolor sit am..."
 
 - **Reply (assistant)**: lorem ipsum dolor sit amet lorem ipsum d
-- **Events in prepare_context**: `closed topic 1, card: amet / sit / dolor`, `new topic 2`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: amet / sit / lorem`, `new topic 2`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -5003,7 +5853,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `amet / sit / dolor` | x lorem ipsum dolor sit amet lorem ipsum; y lorem ipsum d... | amet, sit, dolor, lorem, ipsum | `[0, 1]` | 1 |
+| 1 | 🔴 closed | `amet / sit / lorem` | x lorem ipsum dolor sit amet lorem ipsum; y lorem ipsum d... | amet, sit, lorem, ipsum, dolor | `[0, 1]` | 1 |
 | 2 | 🟢 open | `z lorem ipsum dolor sit amet lorem ip...` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -5040,7 +5890,7 @@
 - ✅ the card writer got both pages of topic 1 at close — got `[0, 1]`, expected `[0, 1]`
 - ✅ covered_through is the last page of the topic
 
-**Result: ✅ PASS**  (2 checks, 0 failed, 3 turns, 0.01s)
+**Result: ✅ PASS**  (2 checks, 0 failed, 3 turns, 0.00s)
 
 ---
 
@@ -5052,9 +5902,10 @@
 - ✅ message overlapping the open topic: continue — got `'continue'`, expected `'continue'`
 - ✅ message matching a closed topic better than the open one: return to it — got `('return', 1)`, expected `('return', 1)`
 - ✅ unrelated message: new — got `'new'`, expected `'new'`
+- ✅ 1 of 4 words match a closed topic (0.25 < 0.34): new, not return — got `'new'`, expected `'new'`
 - ✅ very short message with no overlap: continue — got `'continue'`, expected `'continue'`
 
-**Result: ✅ PASS**  (5 checks, 0 failed, 0 turns, 0.00s)
+**Result: ✅ PASS**  (6 checks, 0 failed, 0 turns, 0.00s)
 
 ---
 
@@ -5087,20 +5938,25 @@
 
 ## D4 — LayaSegmenter decision rules
 
-> LayaSegmenter turns Laya's answer into a decision: confidence floor, strict return threshold, question shape.
+> LayaSegmenter: return if a closed topic wins, else continue if it is a follow-up, else new.
 
-- ✅ asks a choice question
-- ✅ criteria: continue, new and one return:<id> per closed topic — got `['continue', 'new', 'return:1', 'return:2']`, expected `['continue', 'new', 'return:1', 'return:2']`
-- ✅ state contains the recent messages and the newest one
-- ✅ choice 'continue' -> continue — got `'continue'`, expected `'continue'`
-- ✅ choice 'new' -> new — got `'new'`, expected `'new'`
-- ✅ confident return:2 -> return to topic 2 — got `2`, expected `2`
-- ✅ return with probability 0.7 < 0.8: treated as new (strict merge) — got `'new'`, expected `'new'`
-- ✅ confidence 0.5 < 0.6: falls back to continue — got `'continue'`, expected `'continue'`
-- ✅ return without a probability: treated as new, no crash — got `'new'`, expected `'new'`
+- ✅ a follow-up: continue — got `('continue', None)`, expected `('continue', None)`
+- ✅ one question for the open topic and one per closed topic — got `['open', 'topic_1', 'topic_2']`, expected `['open', 'topic_1', 'topic_2']`
+- ✅ for topics, Laya is shown only the new message — got `'user: hello'`, expected `'user: hello'`
+- ✅ for the follow-up, it is shown the latest exchange and the new message — got `{'current_conversation': 'user: what is a closure\nassistant: a function', 'new_message': 'hello'}`, expected `{'current_conversation': 'user: what is a closure\nassistant: a function', 'new_message': 'hello'}`
+- ✅ two calls in total — got `2`, expected `2`
+- ✅ the best closed topic wins: return to topic 2, no second call — got `(('return', 2), 1)`, expected `(('return', 2), 1)`
+- ✅ a closed topic below the open one is not a return — got `('continue', None)`, expected `('continue', None)`
+- ✅ a tie is not a return — got `('continue', None)`, expected `('continue', None)`
+- ✅ not a return and not a follow-up: new topic — got `('new', None)`, expected `('new', None)`
+- ✅ no recent messages to compare with: stay on the topic — got `('continue', None)`, expected `('continue', None)`
+- ✅ exactly return_threshold: return — got `('return', 1)`, expected `('return', 1)`
+- ✅ just below return_threshold: new — got `('new', None)`, expected `('new', None)`
+- ✅ exactly continue_threshold: continue — got `('continue', None)`, expected `('continue', None)`
+- ✅ just below continue_threshold: new — got `('new', None)`, expected `('new', None)`
 - ✅ no open topic: new (no Laya call needed) — got `'new'`, expected `'new'`
 
-**Result: ✅ PASS**  (10 checks, 0 failed, 0 turns, 0.16s)
+**Result: ✅ PASS**  (15 checks, 0 failed, 0 turns, 0.08s)
 
 ---
 
@@ -5131,7 +5987,7 @@
 - ✅ no pages: old card returned unchanged
 - ✅ invalid JSON from the LLM raises JSONDecodeError (raised JSONDecodeError)
 - ✅ a reply missing fields raises KeyError (raised KeyError)
-- ✅ the placeholder _call_llm raises NotImplementedError (raised NotImplementedError)
+- ✅ without an API key _call_llm raises NotImplementedError (raised NotImplementedError)
 
 **Result: ✅ PASS**  (8 checks, 0 failed, 0 turns, 0.00s)
 
@@ -5147,7 +6003,7 @@
 - ✅ module-level 'shared_router' resolves to shared router
 - ✅ reset_shared_router clears the singleton instance
 
-**Result: ✅ PASS**  (5 checks, 0 failed, 0 turns, 0.42s)
+**Result: ✅ PASS**  (5 checks, 0 failed, 0 turns, 0.22s)
 
 ---
 
@@ -5160,24 +6016,25 @@
 - ✅ formatted text includes key facts
 - ✅ formatted text includes entities
 - ✅ decide returns continue — got `'continue'`, expected `'continue'`
-- ✅ continue option has rich open card summary
-- ✅ return:2 option has rich closed card summary
-- ✅ return:2 option contains closed card description
+- ✅ the open topic's question has its card
+- ✅ and its latest exchange
+- ✅ but not older messages, which may belong to another topic
+- ✅ the closed topic's question has its card
 
-**Result: ✅ PASS**  (8 checks, 0 failed, 0 turns, 0.00s)
+**Result: ✅ PASS**  (9 checks, 0 failed, 0 turns, 0.00s)
 
 ---
 
-## L3 — LayaSegmenter multi topic decision flow
+## L3 — Laya scores are shared within a turn
 
-> LayaSegmenter handles continue, new, return, strict thresholds, and fallback rules.
+> The router reuses the segmenter's answers for the same message, and never reuses them for another.
 
-- ✅ no open topic -> new — got `'new'`, expected `'new'`
-- ✅ confident continue — got `('continue', None)`, expected `('continue', None)`
-- ✅ confident new — got `('new', None)`, expected `('new', None)`
-- ✅ confident return to topic 1 — got `('return', 1)`, expected `('return', 1)`
-- ✅ return below return_threshold defaults to new — got `'new'`, expected `'new'`
-- ✅ low confidence defaults to safe continue — got `'continue'`, expected `'continue'`
+- ✅ returns to topic 1 — got `1`, expected `1`
+- ✅ the router gives the same scores — got `{1: 0.9, 2: 0.2}`, expected `{1: 0.9, 2: 0.2}`
+- ✅ without asking Laya again — got `1`, expected `1`
+- ✅ a topic that just closed is the only new question — got `['topic_3']`, expected `['topic_3']`
+- ✅ a rewritten card is asked about again — got `['topic_2']`, expected `['topic_2']`
+- ✅ a different message gets fresh scores — got `0.0`, expected `0.0`
 
 **Result: ✅ PASS**  (6 checks, 0 failed, 0 turns, 0.00s)
 
@@ -5283,7 +6140,7 @@
 ### Turn 3 [Laya pipeline]: "Now help me fix the auth token expiry bug lorem ipsum dolor sit amet lorem ipsum dolor sit amet lore"
 
 - **Reply (assistant)**: Checking auth.py lorem ipsum dolor sit amet lorem ipsum dolo
-- **Events in prepare_context**: `closed topic 1, card: twice / ips / march`, `new topic 2`, `move page 0: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: twice / refund / amet`, `new topic 2`, `move page 0: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -5291,7 +6148,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `twice / ips / march` | I was charged twice for March on invoice #4411 lorem ipsu... | twice, ips, march, amet, refund | `[0]` | 0 |
+| 1 | 🔴 closed | `twice / refund / amet` | I was charged twice for March on invoice #4411 lorem ipsu... | twice, refund, amet, ips, requested | `[0]` | 0 |
 | 2 | 🟢 open | `Now help me fix the auth token expiry...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -5329,7 +6186,7 @@
 ### Turn 4 [Laya pipeline]: "Did the refund for invoice #4411 process"
 
 - **Reply (assistant)**: Yes refund completed lorem ipsum dolor s
-- **Events in prepare_context**: `closed topic 2, card: lore / expiry / bug`, `return to topic 1 (twice / ips / march)`, `move page 0: L2 -> L1`, `move page 1: L1 -> L2`
+- **Events in prepare_context**: `closed topic 2, card: amet / checking / sit`, `return to topic 1 (twice / refund / amet)`, `move page 0: L2 -> L1`, `move page 1: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -5337,8 +6194,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🟢 open | `twice / ips / march` | I was charged twice for March on invoice #4411 lorem ipsu... | twice, ips, march, amet, refund | `[0, 2]` | 0 |
-| 2 | 🔴 closed | `lore / expiry / bug` | Now help me fix the auth token expiry bug lorem ipsum dol... | lore, expiry, bug, checking, now | `[1]` | 1 |
+| 1 | 🟢 open | `twice / refund / amet` | I was charged twice for March on invoice #4411 lorem ipsu... | twice, refund, amet, ips, requested | `[0, 2]` | 0 |
+| 2 | 🔴 closed | `amet / checking / sit` | Now help me fix the auth token expiry bug lorem ipsum dol... | amet, checking, sit, lorem, lore | `[1]` | 1 |
 
 **Page table**
 
@@ -5377,10 +6234,10 @@
 
 </details>
 
-- ✅ turn 4: Topic 1 reopened via return:1 — got `1`, expected `1`
+- ✅ turn 4: Topic 1 reopened — got `1`, expected `1`
 - ✅ turn 4: page 0 was brought back into L1 from L2 — got `'L1'`, expected `'L1'`
 
-**Result: ✅ PASS**  (8 checks, 0 failed, 4 turns, 0.01s)
+**Result: ✅ PASS**  (8 checks, 0 failed, 4 turns, 0.00s)
 
 ---
 
@@ -5426,7 +6283,7 @@
 ### Turn 2: "Explain quantum computing qubits superposition entanglement"
 
 - **Reply (assistant)**: Qubits use superposition and entanglement.
-- **Events in prepare_context**: `closed topic 1, card: anjuna / goa / offer`, `new topic 2`
+- **Events in prepare_context**: `closed topic 1, card: parasailing / sport / baga`, `new topic 2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -5434,7 +6291,7 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `anjuna / goa / offer` | Tell me about Goa beaches Anjuna nightlife and Baga water... | anjuna, goa, offer, nightlife, baga | `[0]` | 0 |
+| 1 | 🔴 closed | `parasailing / sport / baga` | Tell me about Goa beaches Anjuna nightlife and Baga water... | parasailing, sport, baga, offer, nigh... | `[0]` | 0 |
 | 2 | 🟢 open | `Explain quantum computing qubits supe...` | - | - | `[1]` | -1 |
 
 **Page table**
@@ -5468,7 +6325,7 @@
 ### Turn 3: "How do Docker containers and Kubernetes orchestration work"
 
 - **Reply (assistant)**: Docker packages apps. Kubernetes schedules containers.
-- **Events in prepare_context**: `closed topic 2, card: entanglement / superposition / use`, `new topic 3`
+- **Events in prepare_context**: `closed topic 2, card: qubit / entanglement / computing`, `new topic 3`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -5476,8 +6333,8 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `anjuna / goa / offer` | Tell me about Goa beaches Anjuna nightlife and Baga water... | anjuna, goa, offer, nightlife, baga | `[0]` | 0 |
-| 2 | 🔴 closed | `entanglement / superposition / use` | Explain quantum computing qubits superposition entanglement | entanglement, superposition, use, qua... | `[1]` | 1 |
+| 1 | 🔴 closed | `parasailing / sport / baga` | Tell me about Goa beaches Anjuna nightlife and Baga water... | parasailing, sport, baga, offer, nigh... | `[0]` | 0 |
+| 2 | 🔴 closed | `qubit / entanglement / computing` | Explain quantum computing qubits superposition entanglement | qubit, entanglement, computing, quant... | `[1]` | 1 |
 | 3 | 🟢 open | `How do Docker containers and Kubernet...` | - | - | `[2]` | -1 |
 
 **Page table**
@@ -5517,7 +6374,7 @@
 ### Turn 4: "Which Goa beach has the best Anjuna nightlife"
 
 - **Reply (assistant)**: Anjuna is the nightlife hub.
-- **Events in prepare_context**: `closed topic 3, card: container / app / kubernete`, `return to topic 1 (anjuna / goa / offer)`
+- **Events in prepare_context**: `closed topic 3, card: orchestration / docker / container`, `return to topic 1 (parasailing / sport / baga)`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -5525,9 +6382,9 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🟢 open | `anjuna / goa / offer` | Tell me about Goa beaches Anjuna nightlife and Baga water... | anjuna, goa, offer, nightlife, baga | `[0, 3]` | 0 |
-| 2 | 🔴 closed | `entanglement / superposition / use` | Explain quantum computing qubits superposition entanglement | entanglement, superposition, use, qua... | `[1]` | 1 |
-| 3 | 🔴 closed | `container / app / kubernete` | How do Docker containers and Kubernetes orchestration work | container, app, kubernete, schedule, ... | `[2]` | 2 |
+| 1 | 🟢 open | `parasailing / sport / baga` | Tell me about Goa beaches Anjuna nightlife and Baga water... | parasailing, sport, baga, offer, nigh... | `[0, 3]` | 0 |
+| 2 | 🔴 closed | `qubit / entanglement / computing` | Explain quantum computing qubits superposition entanglement | qubit, entanglement, computing, quant... | `[1]` | 1 |
+| 3 | 🔴 closed | `orchestration / docker / container` | How do Docker containers and Kubernetes orchestration work | orchestration, docker, container, wor... | `[2]` | 2 |
 
 **Page table**
 
@@ -5572,7 +6429,7 @@
 ### Turn 5: "Can Kubernetes scale Docker containers automatically"
 
 - **Reply (assistant)**: Yes, with autoscaling.
-- **Events in prepare_context**: `closed topic 1, card: anjuna / goa / offer`, `return to topic 3 (container / app / kubernete)`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`
+- **Events in prepare_context**: `closed topic 1, card: parasailing / sport / baga`, `return to topic 3 (orchestration / docker / container)`, `move page 0: L1 -> L2`, `move page 1: L1 -> L2`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -5580,9 +6437,9 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `anjuna / goa / offer` | Tell me about Goa beaches Anjuna nightlife and Baga water... | anjuna, goa, offer, nightlife, baga | `[0, 3]` | 3 |
-| 2 | 🔴 closed | `entanglement / superposition / use` | Explain quantum computing qubits superposition entanglement | entanglement, superposition, use, qua... | `[1]` | 1 |
-| 3 | 🟢 open | `container / app / kubernete` | How do Docker containers and Kubernetes orchestration work | container, app, kubernete, schedule, ... | `[2, 4]` | 2 |
+| 1 | 🔴 closed | `parasailing / sport / baga` | Tell me about Goa beaches Anjuna nightlife and Baga water... | parasailing, sport, baga, offer, nigh... | `[0, 3]` | 3 |
+| 2 | 🔴 closed | `qubit / entanglement / computing` | Explain quantum computing qubits superposition entanglement | qubit, entanglement, computing, quant... | `[1]` | 1 |
+| 3 | 🟢 open | `orchestration / docker / container` | How do Docker containers and Kubernetes orchestration work | orchestration, docker, container, wor... | `[2, 4]` | 2 |
 
 **Page table**
 
@@ -5630,7 +6487,7 @@
 ### Turn 6: "What is the GDP of India and its growth rate"
 
 - **Reply (assistant)**: About 3.7 trillion dollars.
-- **Events in prepare_context**: `closed topic 3, card: container / app / kubernete`, `new topic 4`
+- **Events in prepare_context**: `closed topic 3, card: orchestration / docker / container`, `new topic 4`
 - **Events in record_reply**: none
 - ✅ **Invariants**: all 11 hold
 
@@ -5638,9 +6495,9 @@
 
 | ID | Status | Label | Key facts | Entities | Pages | Covered |
 |:-:|:-:|:--|:--|:--|:-:|:-:|
-| 1 | 🔴 closed | `anjuna / goa / offer` | Tell me about Goa beaches Anjuna nightlife and Baga water... | anjuna, goa, offer, nightlife, baga | `[0, 3]` | 3 |
-| 2 | 🔴 closed | `entanglement / superposition / use` | Explain quantum computing qubits superposition entanglement | entanglement, superposition, use, qua... | `[1]` | 1 |
-| 3 | 🔴 closed | `container / app / kubernete` | How do Docker containers and Kubernetes orchestration wor... | container, app, kubernete, schedule, ... | `[2, 4]` | 4 |
+| 1 | 🔴 closed | `parasailing / sport / baga` | Tell me about Goa beaches Anjuna nightlife and Baga water... | parasailing, sport, baga, offer, nigh... | `[0, 3]` | 3 |
+| 2 | 🔴 closed | `qubit / entanglement / computing` | Explain quantum computing qubits superposition entanglement | qubit, entanglement, computing, quant... | `[1]` | 1 |
+| 3 | 🔴 closed | `orchestration / docker / container` | How do Docker containers and Kubernetes orchestration wor... | orchestration, docker, container, wor... | `[2, 4]` | 4 |
 | 4 | 🟢 open | `What is the GDP of India and its grow...` | - | - | `[5]` | -1 |
 
 **Page table**
@@ -5692,7 +6549,7 @@
 
 </details>
 
-- ✅ L1 never exceeded its maximum
+- ✅ L1 never exceeded its maximum on any turn (peaks [28, 52, 79, 97, 63, 80])
 - ✅ [heuristic] four subjects became four topics (Goa, quantum, Docker, GDP); the returns reused old topics — got `4`, expected `4`
 - ✅ [heuristic] turn 4 (back to Goa): the old Goa answer is in the prompt again
 - ✅ [heuristic] turn 5 (back to Docker): the old Docker answer is in the prompt again
@@ -5713,7 +6570,28 @@
 - ✅ seed 5: 120 turns, invariants held
 - ✅ seed 6: 120 turns, invariants held
 - ✅ seed 7: 120 turns, invariants held
-*960 random turns; 124 of them raised L1FullError (allowed, but see T3/T6: a raised error must not lose the reply or half-apply a turn).*
+- ✅ no reply was lost — got `0`, expected `0`
+*960 random turns, 0 pages selected by L3; 6 user messages were refused because they cannot fit beside the open and recent pages. Each refusal left the state unchanged.*
 
 
-**Result: ✅ PASS**  (8 checks, 0 failed, 0 turns, 1.58s)
+**Result: ✅ PASS**  (9 checks, 0 failed, 0 turns, 0.70s)
+
+---
+
+## E3 — random conversations with L3
+
+> The same random conversations with L3 search switched on.
+
+- ✅ seed 0: 120 turns, invariants held
+- ✅ seed 1: 120 turns, invariants held
+- ✅ seed 2: 120 turns, invariants held
+- ✅ seed 3: 120 turns, invariants held
+- ✅ seed 4: 120 turns, invariants held
+- ✅ seed 5: 120 turns, invariants held
+- ✅ seed 6: 120 turns, invariants held
+- ✅ seed 7: 120 turns, invariants held
+- ✅ no reply was lost — got `0`, expected `0`
+*960 random turns, 1998 pages selected by L3; 32 user messages were refused because they cannot fit beside the open and recent pages. Each refusal left the state unchanged.*
+
+
+**Result: ✅ PASS**  (9 checks, 0 failed, 0 turns, 5.55s)
